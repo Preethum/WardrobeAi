@@ -152,7 +152,11 @@ def parse_listing_html(doc: str, url: str = "") -> dict:
     body_clean = re.sub(r"<(script|style|noscript|svg)[^>]*>.*?</\1>", " ", doc, flags=re.I | re.S)
     body_text = _clean_text(body_clean)
     if not info["material"]:
-        fab = re.findall(r"\b\d{1,3}%\s*(?:organic\s+|recycled\s+)?[a-zA-Z]+\b", body_text)
+        fab = re.findall(
+            r"\b\d{1,3}%\s*[a-zA-Z]+(?:\s+(?:cotton|wool|linen|silk|cashmere|polyester|nylon|elastane|spandex|viscose|rayon|leather|hemp|modal|lyocell|acrylic|denim|fleece|down))?\b",
+            body_text,
+            re.I,
+        )
         if fab:
             info["material"] = ", ".join(dict.fromkeys(f.lower() for f in fab[:4]))
     fit_m = re.search(r"\b((?:relaxed|slim|regular|tailored|oversized|athletic|classic|straight|skinny|loose|true to size|runs small|runs large)\s*(?:fit)?)\b",
