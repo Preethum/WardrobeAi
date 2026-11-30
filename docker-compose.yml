@@ -6,8 +6,8 @@ services:
     ports:
       - "8000:8000"
     environment:
-      # Public base URL used in image links returned to agents (set to your Tailscale/LAN hostname)
-      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
+      # Optional base URL for external agent links (leave empty so Web UI images work on any LAN/Tailscale IP)
+      PUBLIC_URL: ${PUBLIC_URL:-}
       # Required to enable the HTTP MCP endpoint (/mcp). Generate a long random string.
       MCP_TOKEN: ${MCP_TOKEN:-}
       # Defaults for the Settings page (editable in the UI afterwards)

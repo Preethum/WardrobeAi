@@ -3,7 +3,8 @@ from pathlib import Path
 
 DATA_DIR = Path(os.environ.get("WARDROBE_DATA", "./data")).resolve()
 MCP_TOKEN = os.environ.get("MCP_TOKEN", "")
-PUBLIC_URL = os.environ.get("PUBLIC_URL", "http://localhost:8000").rstrip("/")
+_raw_pub = os.environ.get("PUBLIC_URL", "").strip().rstrip("/")
+PUBLIC_URL = "" if ("<" in _raw_pub or ">" in _raw_pub) else _raw_pub
 
 
 def db_path() -> Path:
