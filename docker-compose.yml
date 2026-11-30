@@ -1,0 +1,19 @@
+services:
+  wardrobe:
+    build: .
+    container_name: wardrobe
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      # Public base URL used in image links returned to agents (set to your Tailscale/LAN hostname)
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
+      # Required to enable the HTTP MCP endpoint (/mcp). Generate a long random string.
+      MCP_TOKEN: ${MCP_TOKEN:-}
+      # Defaults for the Settings page (editable in the UI afterwards)
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:1234/v1}
+      LLM_MODEL: ${LLM_MODEL:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/data

@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#faf9f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Wardrobe">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Wardrobe</title>
+<style>
+:root{
+  --bg:#faf9f7;--surface:#fff;--surface2:#f3f1ed;--ink:#171717;--mut:#77726a;--line:#e8e4dd;
+  --acc:#2f5d50;--acc-ink:#fff;--acc-soft:#e3eeea;--warn:#b45309;--warn-bg:#fdf1dc;--err:#b42318;--err-bg:#fde8e6;--ok-bg:#e3f3e8;
+  --r:16px;--shadow:0 1px 2px #0000000a,0 6px 20px #00000010;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#121212;--surface:#1c1c1d;--surface2:#262627;--ink:#f3f1ed;--mut:#9a958c;--line:#2e2e30;
+  --acc:#6fb59f;--acc-ink:#0d1b17;--acc-soft:#1d2e29;--warn:#f0b35a;--warn-bg:#33270f;--err:#ff8a80;--err-bg:#3a1a17;--ok-bg:#16301f;--shadow:0 6px 24px #0008}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth}
+body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI Variable","Segoe UI",Inter,Roboto,sans-serif;background:var(--bg);color:var(--ink);
+  padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+h1,h2,h3{margin:0;letter-spacing:-.02em}
+svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* top bar */
+header{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.top{max-width:1100px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:16px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:-.02em}
+.logo i{width:32px;height:32px;border-radius:10px;background:var(--acc);color:var(--acc-ink);display:grid;place-items:center}
+.logo i svg{width:18px;height:18px}
+.tabs{display:none;margin-left:auto;gap:4px}
+.tab{display:flex;align-items:center;gap:8px;border:0;background:none;color:var(--mut);padding:8px 14px;border-radius:999px;font:inherit;font-weight:600;cursor:pointer}
+.tab:hover{background:var(--surface2)}.tab.on{background:var(--acc-soft);color:var(--acc)}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:10;display:flex;background:color-mix(in srgb,var(--surface) 90%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+nav .tab{flex:1;flex-direction:column;gap:2px;font-size:11px;border-radius:12px;padding:6px}
+@media(min-width:720px){.tabs{display:flex}nav{display:none}body{padding-bottom:40px}}
+main{max-width:1100px;margin:0 auto;padding:20px 16px}
+
+/* generic */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;background:var(--acc);color:var(--acc-ink);
+  font:inherit;font-weight:600;padding:11px 18px;border-radius:12px;cursor:pointer;transition:transform .08s,opacity .15s,background .15s}
+.btn:hover{opacity:.9}.btn:active{transform:scale(.98)}.btn:disabled{opacity:.5;cursor:default}
+.btn.sec{background:var(--surface);color:var(--ink);border-color:var(--line)}.btn.sec:hover{background:var(--surface2)}
+.btn.danger{background:var(--err-bg);color:var(--err)}.btn.block{width:100%}.btn.sm{padding:6px 12px;font-size:13px;border-radius:10px}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%;outline:none;transition:border .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
+label{display:block;font-size:12px;font-weight:600;color:var(--mut);margin:12px 0 5px;text-transform:uppercase;letter-spacing:.04em}
+.card-p{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;box-shadow:var(--shadow)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.mut{color:var(--mut)}.hide{display:none!important}
+.msg{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;font-size:14px;margin:12px 0;background:var(--surface2)}
+.msg.warn{background:var(--warn-bg);color:var(--warn)}.msg.err{background:var(--err-bg);color:var(--err)}.msg.ok{background:var(--ok-bg)}
+.spin{width:16px;height:16px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:s .8s linear infinite;flex:none;margin-top:2px}
+@keyframes s{to{transform:rotate(360deg)}}
+
+/* closet */
+.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.hero h2{font-size:28px}.stats{display:flex;gap:8px;flex-wrap:wrap}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--mut)}.stat b{color:var(--ink)}
+.search{position:relative;margin-bottom:12px}.search svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--mut)}
+.search input{padding-left:42px;border-radius:999px;height:46px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 12px;scrollbar-width:none;margin:0 -16px;padding-left:16px;padding-right:16px}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:7px 14px;border-radius:999px;font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}
+.chip:hover{background:var(--surface2)}.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip.sep{border:0;background:none;padding:0 2px;color:var(--line);cursor:default}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+@media(min-width:560px){.grid{grid-template-columns:repeat(3,1fr)}}@media(min-width:900px){.grid{grid-template-columns:repeat(4,1fr);gap:18px}}
+.item{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;cursor:pointer;position:relative;transition:transform .15s,box-shadow .15s}
+.item:hover{transform:translateY(-3px);box-shadow:var(--shadow)}
+.item .ph{aspect-ratio:1;background:#f4f4f2;display:grid;place-items:center;overflow:hidden}
+.item img{width:100%;height:100%;object-fit:contain;display:block}
+.item .meta{padding:10px 12px 12px}.item .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .sub{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut);margin-top:3px;text-transform:capitalize}
+.dot{width:11px;height:11px;border-radius:50%;border:1px solid var(--mut);display:inline-block;flex:none}
+:root{color-scheme:light}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;scrollbar-color:#3a3a3c transparent}.sheet{scrollbar-color:#3a3a3c transparent}input[type="date"]::-webkit-calendar-picker-indicator{filter:invert(1)}}
+.heart{position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:50%;border:0;background:#ffffffd9;color:#555;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(6px)}
+.heart.on{color:#e0245e}.heart.on svg{fill:currentColor}
+.badge{position:absolute;top:10px;left:10px;background:var(--warn-bg);color:var(--warn);border-radius:999px;padding:2px 10px;font-size:11px;font-weight:700}
+.skel{aspect-ratio:.85;border-radius:var(--r);background:linear-gradient(90deg,var(--surface2),var(--surface),var(--surface2));background-size:200% 100%;animation:sk 1.3s infinite}
+@keyframes sk{to{background-position:-200% 0}}
+.empty{text-align:center;padding:60px 20px;color:var(--mut)}.empty svg{width:44px;height:44px;margin-bottom:10px;opacity:.6}
+
+/* modal */
+.modal{position:fixed;inset:0;background:#0009;z-index:30;display:flex;align-items:flex-end;justify-content:center;animation:fi .15s}
+@keyframes fi{from{opacity:0}}@keyframes su{from{transform:translateY(30px);opacity:0}}
+.sheet{background:var(--bg);width:100%;max-width:880px;max-height:94vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px;animation:su .2s}
+@media(min-width:720px){.modal{align-items:center;padding:20px}.sheet{border-radius:24px;max-height:90vh}.cols{display:grid;grid-template-columns:5fr 6fr;gap:24px}}
+.sheet .pre{width:100%;aspect-ratio:1;object-fit:contain;background:#f4f4f2;border-radius:var(--r);border:1px solid var(--line)}
+.sh-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.x{border:0;background:var(--surface2);color:var(--ink);width:36px;height:36px;border-radius:50%;cursor:pointer;display:grid;place-items:center}
+.actions{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}.actions .btn{flex:1}
+
+/* add */
+.drop{border:2px dashed var(--line);border-radius:20px;background:var(--surface);text-align:center;padding:36px 20px;cursor:pointer;transition:border .15s,background .15s;position:relative;overflow:hidden}
+.drop:hover,.drop.over{border-color:var(--acc);background:var(--acc-soft)}
+.drop .big{width:56px;height:56px;border-radius:50%;background:var(--acc-soft);color:var(--acc);display:grid;place-items:center;margin:0 auto 12px}
+.drop .big svg{width:26px;height:26px}.drop h3{font-size:17px}.drop input{display:none}
+.drop img{max-height:320px;max-width:100%;border-radius:12px;display:block;margin:0 auto}
+.tips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px}.tips span{font-size:12.5px;color:var(--mut);background:var(--surface2);padding:4px 10px;border-radius:999px}
+details{margin-top:14px}summary{cursor:pointer;font-weight:600;color:var(--mut)}
+.narrow{max-width:640px;margin:0 auto}
+
+/* settings */
+.sec-t{display:flex;align-items:center;gap:10px;margin-bottom:6px}.sec-t h3{font-size:18px}
+.pill{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--surface2);color:var(--mut)}.pill.ok{background:var(--ok-bg);color:var(--acc)}.pill.err{background:var(--err-bg);color:var(--err)}
+.modelrow{display:flex;gap:8px}.modelrow select,.modelrow input{flex:1}
+
+/* sub-tabs & builder */
+.seg{display:inline-flex;background:var(--surface2);padding:4px;border-radius:14px;gap:4px;margin-bottom:16px;flex-wrap:wrap}
+.seg button{border:0;background:none;color:var(--mut);font:inherit;font-weight:600;font-size:14px;padding:8px 14px;border-radius:10px;cursor:pointer;display:flex;align-items:center;gap:6px}
+.seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px #0002}
+.item.sel{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.chk{position:absolute;top:8px;left:8px;width:26px;height:26px;border-radius:50%;background:var(--acc);color:var(--acc-ink);display:grid;place-items:center;font-size:14px;font-weight:700}
+.tray{display:flex;gap:10px;overflow-x:auto;padding:4px 0 8px}
+.mini{position:relative;width:86px;flex:none;background:var(--surface2);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.mini img{width:86px;height:86px;object-fit:contain;background:#f4f4f2;display:block}
+.mini span{display:block;font-size:11px;padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini button{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;border:0;background:#0009;color:#fff;cursor:pointer;font-size:13px;line-height:1}
+
+/* toast */
+#toasts{position:fixed;left:0;right:0;bottom:calc(88px + env(safe-area-inset-bottom));z-index:50;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+@media(min-width:720px){#toasts{bottom:24px}}
+.toast{background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:600;box-shadow:var(--shadow);animation:su .2s}
+</style>
+</head>
+<body>
+<header><div class="top">
+  <div class="logo"><i><svg viewBox="0 0 24 24"><path d="M12 6a2 2 0 1 1 2 2v1.5l8 5.3c.9.6.5 2.2-.7 2.2H2.7c-1.2 0-1.6-1.6-.7-2.2l8-5.3V8"/></svg></i>Wardrobe</div>
+  <div class="tabs" id="tabs"></div>
+</div></header>
+<main id="main"></main>
+<nav id="nav"></nav>
+<div id="toasts"></div>
+
+<script>
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const IC={
+ closet:'<svg viewBox="0 0 24 24"><path d="M12 6a2 2 0 1 1 2 2v1.5l8 5.3c.9.6.5 2.2-.7 2.2H2.7c-1.2 0-1.6-1.6-.7-2.2l8-5.3V8"/></svg>',
+ picks:'<svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>',
+ add:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
+ settings:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+ search:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
+ heart:'<svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>',
+ x:'<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+ cam:'<svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
+ info:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>',
+};
+const TYPES=["t-shirt","shirt","sweater","hoodie","jacket","blazer","coat","pants","jeans","shorts","skirt","dress","suit","shoes","sneakers","boots","belt","hat","scarf","socks","bag","tie","watch","accessory","other"];
+const TABS=[['closet','Closet'],['picks','Outfits'],['add','Add item'],['settings','Settings']];
+const api=async(p,o={})=>{const r=await fetch('/api'+p,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);return j};
+const json=(m,b)=>({method:m,headers:{'content-type':'application/json'},body:JSON.stringify(b)});
+function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;$('#toasts').appendChild(e);setTimeout(()=>e.remove(),2400)}
+const dot=c=>`<span class="dot" style="background:${CSS.supports('color',c)?esc(c):'#bbb'}" title="${esc(c)}"></span>`;
+
+let tab='closet', F={type:'',favorite:'',q:'',status:'',season:''};
+function drawTabs(){
+  const h=TABS.map(([k,l])=>`<button class="tab ${k==tab?'on':''}" data-t="${k}">${IC[k]}<span>${l}</span></button>`).join('');
+  $('#tabs').innerHTML=h;$('#nav').innerHTML=h;
+  $$('.tab').forEach(b=>b.onclick=()=>go(b.dataset.t));
+}
+function go(t){tab=t;history.replaceState(null,'',t=='closet'?location.pathname:'#'+t);drawTabs();window.scrollTo(0,0);({closet:viewCloset,picks:viewPicks,add:viewAdd,settings:viewSettings})[t]()}
+
+/* ---------- closet ---------- */
+async function viewCloset(){
+  const m=$('#main');
+  m.innerHTML=`<div class="hero"><h2>My Closet</h2><div class="stats" id="stats"></div></div>
+   <div class="search">${IC.search}<input id="q" type="search" placeholder="Search name, material, notes…" value="${esc(F.q)}"></div>
+   <div class="chips" id="chips"></div><div id="gaps"></div>
+   <div class="grid" id="grid">${'<div class="skel"></div>'.repeat(8)}</div>`;
+  $('#q').oninput=e=>{F.q=e.target.value;clearTimeout(viewCloset.t);viewCloset.t=setTimeout(load,200)};
+  const chip=(label,key,val)=>`<button class="chip ${F[key]===val?'on':''}" data-k="${key}" data-v="${val}">${label}</button>`;
+  async function load(){
+    const base=await api('/items?status=all&limit=1000'); // for counts + type chips
+    const types=[...new Set(base.filter(i=>i.status!='archived').map(i=>i.type))];
+    $('#chips').innerHTML=chip('All','type','')+types.map(t=>chip(t,'type',t)).join('')+'<span class="chip sep">|</span>'
+      +chip('★ Favorites','favorite','true')+['spring','summer','fall','winter'].map(s=>chip(s,'season',s)).join('')
+      +chip('Drafts','status','draft')+chip('Archived','status','archived')+chip('Sold','status','sold');
+    $$('.chip[data-k]').forEach(c=>c.onclick=()=>{const k=c.dataset.k,v=c.dataset.v;F[k]=(F[k]===v&&v!=='')?'':v;if(k=='type'&&v==='')F.type='';load()});
+    const p=new URLSearchParams(Object.entries(F).filter(([,v])=>v));
+    const items=await api('/items?'+p);
+    const act=base.filter(i=>i.status=='active').length;
+    $('#stats').innerHTML=`<span class="stat"><b>${act}</b> items</span><span class="stat"><b>${base.filter(i=>i.favorite&&!['archived','sold'].includes(i.status)).length}</b> favorites</span>`
+      +(base.some(i=>i.status=='draft')?`<span class="stat"><b>${base.filter(i=>i.status=='draft').length}</b> drafts</span>`:'');
+    $('#grid').innerHTML=items.map(i=>`<div class="item" data-id="${i.id}">
+      <div class="ph"><img loading="lazy" src="${i.image_url}" alt=""></div>
+      <button class="heart ${i.favorite?'on':''}" data-fav="${i.id}" aria-label="Favorite">${IC.heart}</button>
+      ${i.status=='draft'?'<span class="badge">Draft</span>':i.status=='sold'?'<span class="badge">Sold</span>':''}
+      <div class="meta"><div class="nm">${esc(i.name||i.type)}</div>
+       <div class="sub">${i.colors.slice(0,3).map(dot).join('')}<span>${esc(i.type)}${i.size?' · '+esc(i.size):''}${i.wear_count?' · '+i.wear_count+'×':''}</span></div></div></div>`).join('')
+      ||`<div class="empty" style="grid-column:1/-1">${IC.closet}<h3>Nothing here yet</h3><p>${base.length?'No items match these filters.':'Add your first piece to start your closet.'}</p>${base.length?'':'<button class="btn" onclick="go(\'add\')">Add item</button>'}</div>`;
+    $$('.item').forEach(c=>c.onclick=e=>{if(e.target.closest('[data-fav]'))return;openItem(+c.dataset.id)});
+    $$('[data-fav]').forEach(b=>b.onclick=async()=>{const on=!b.classList.contains('on');b.classList.toggle('on',on);await api('/items/'+b.dataset.fav,json('PATCH',{favorite:on}));load()});
+    if(!F.status&&!F.q&&!F.type&&!F.favorite&&!F.season){
+      const s=await api('/summary');
+      $('#gaps').innerHTML=s.gaps.length&&s.total_active?`<div class="msg warn">${IC.info}<div><b>Closet gaps:</b> ${esc(s.gaps.join(' · '))}</div></div>`:'';
+    }else $('#gaps').innerHTML='';
+  }
+  load();
+}
+function itemForm(i){return `
+ <label>Name</label><input id="f_name" value="${esc(i.name)}">
+ <div class="grid2"><div><label>Type</label><select id="f_type">${TYPES.map(t=>`<option ${t==i.type?'selected':''}>${t}</option>`).join('')}</select></div>
+ <div><label>Formality (1-5)</label><input id="f_formality" type="number" min="1" max="5" value="${i.formality??''}"></div></div>
+ <div class="grid2"><div><label>Colors</label><input id="f_colors" value="${esc(i.colors.join(', '))}" placeholder="white, navy"></div>
+ <div><label>Seasons</label><input id="f_seasons" value="${esc(i.seasons.join(', '))}" placeholder="spring, fall"></div></div>
+ <div class="grid2"><div><label>Pattern</label><input id="f_pattern" value="${esc(i.pattern)}"></div><div><label>Material</label><input id="f_material" value="${esc(i.material)}"></div></div>
+ <div class="grid3"><div><label>Size</label><input id="f_size" value="${esc(i.size)}"></div><div><label>Fit note</label><input id="f_size_fit" value="${esc(i.size_fit||'')}" placeholder="slim fit, runs large"></div>
+ <div><label>Favorite</label><select id="f_favorite"><option value="false">No</option><option value="true" ${i.favorite?'selected':''}>★ Yes</option></select></div></div>
+ <div class="grid3"><div><label>Brand / Store</label><input id="f_retailer_name" value="${esc(i.retailer_name||'')}" placeholder="Uniqlo, J.Crew…"></div>
+ <div><label>Price</label><input id="f_price" type="number" step="0.01" value="${i.price??''}"></div>
+ <div><label>Purchased on</label><input id="f_purchased_on" type="date" value="${esc(i.purchased_on||'')}"></div></div>
+ <label>Retailer link</label><input id="f_retailer_url" value="${esc(i.retailer_url)}" placeholder="https://…">
+ <label>Notes</label><textarea id="f_notes" rows="2">${esc(i.notes)}</textarea>`}
+const formVals=()=>{const g=k=>$('#f_'+k).value;return {name:g('name'),type:g('type'),formality:g('formality'),colors:g('colors'),seasons:g('seasons'),
+  pattern:g('pattern'),material:g('material'),size:g('size'),size_fit:g('size_fit'),retailer_name:g('retailer_name'),purchased_on:g('purchased_on'),
+  price:g('price'),favorite:g('favorite')=='true',retailer_url:g('retailer_url'),notes:g('notes')}};
+
+async function openItem(id){
+  const i=await api('/items/'+id), d=document.createElement('div');d.className='modal';
+  d.innerHTML=`<div class="sheet"><div class="sh-head"><div><h3>${i.status=='draft'?'Review item':esc(i.name||i.type)}</h3>
+     ${i.wear_count?`<span class="mut" style="font-size:13px">Worn ${i.wear_count}× · last ${esc(i.last_worn)}</span>`:''}</div><button class="x" id="close">${IC.x}</button></div>
+   <div class="cols"><div><img class="pre" src="${i.image_url}">
+     <div class="actions"><button class="btn sec sm" id="recrop">Re-crop &amp; analyze</button><button class="btn sec sm" id="orig">Original photo</button>
+     ${i.retailer_url?`<a class="btn sec sm" href="${esc(i.retailer_url)}" target="_blank" rel="noopener" style="text-decoration:none">Listing ↗</a>`:''}</div></div>
+   <div>${i.vision_error?`<div class="msg warn">${IC.info}<div>${esc(i.vision_error)}</div></div>`:''}${itemForm(i)}
+     <div class="actions"><button class="btn" id="save">${i.status=='draft'?'Add to closet':'Save changes'}</button>
+     ${['archived','sold'].includes(i.status)?'<button class="btn sec" id="restore">Restore</button>':'<button class="btn danger" id="arch">Archive</button>'}</div></div></div></div>`;
+  document.body.appendChild(d);document.body.style.overflow='hidden';
+  const shut=()=>{d.remove();document.body.style.overflow=''};
+  const done=msg=>{shut();toast(msg);go(tab)};
+  d.onclick=e=>{if(e.target===d)shut()};$('#close',d).onclick=shut;
+  $('#orig',d).onclick=()=>window.open(i.original_url);
+  $('#save',d).onclick=async()=>{await api('/items/'+id,json('PATCH',{...formVals(),status:['archived','sold'].includes(i.status)?i.status:'active'}));done('Saved')};
+  $('#recrop',d).onclick=async e=>{e.target.disabled=true;e.target.textContent='Working…';try{await api('/items/'+id+'/recrop',{method:'POST'});shut();openItem(id)}catch(x){toast(x.message);e.target.disabled=false}};
+  if($('#arch',d))$('#arch',d).onclick=async()=>{if(confirm('Archive this item? It will be hidden from suggestions.')){await api('/items/'+id,{method:'DELETE'});done('Archived')}};
+  if($('#restore',d))$('#restore',d).onclick=async()=>{await api('/items/'+id,json('PATCH',{status:'active'}));done('Restored')};
+}
+
+/* ---------- outfits (AI suggestions + builder + past outfits) ---------- */
+const todayISO=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const P={sub:'suggest',occasion:'',date:'',constraints:'',lastRes:null};
+const B={ids:[],name:'',date:'',occasion:'',notes:'',slot:'',q:''};
+const SLOTS={
+  Tops:['t-shirt','shirt','sweater','hoodie'],
+  Layers:['jacket','blazer','coat'],
+  Bottoms:['pants','jeans','shorts','skirt'],
+  'One-piece':['dress','suit'],
+  Shoes:['shoes','sneakers','boots'],
+  Accessories:['belt','hat','scarf','socks','bag','tie','watch','accessory']
+};
+
+async function viewPicks(){
+  P.date=P.date||todayISO();B.date=B.date||todayISO();
+  const hist=await api('/outfits?limit=100').catch(()=>[]);
+  $('#main').innerHTML=`<div class="hero"><h2>Outfits</h2>
+    <div class="seg" style="margin:0">
+      <button data-s="suggest" class="${P.sub=='suggest'?'on':''}">✨ Suggestions</button>
+      <button data-s="build" class="${P.sub=='build'?'on':''}">🧩 Builder${B.ids.length?` (${B.ids.length})`:''}</button>
+      <button data-s="history" class="${P.sub=='history'?'on':''}">📅 Past Outfits${hist.length?` (${hist.length})`:''}</button>
+    </div></div><div id="p_body"></div>`;
+  $$('.seg button').forEach(b=>b.onclick=()=>{P.sub=b.dataset.s;viewPicks()});
+  if(P.sub=='suggest') viewSuggest();
+  else if(P.sub=='build') viewBuilder();
+  else viewHistory(hist);
+}
+
+function viewSuggest(){
+  const occ=['Everyday','Work','Date night','Wedding','Interview','Gym'];
+  $('#p_body').innerHTML=`<div class="narrow">
+   <div class="card-p"><label style="margin-top:0">Occasion</label>
+    <div class="chips" style="padding-bottom:6px">${occ.map(o=>`<button class="chip ${P.occasion==o?'on':''}" data-o="${o}">${o}</button>`).join('')}</div>
+    <input id="p_occ" placeholder="or describe it: dinner with friends, wedding this weekend…" value="${esc(P.occasion)}">
+    <div class="grid2"><div><label>Date</label><input id="p_date" type="date" value="${P.date}"></div>
+    <div><label>Constraints</label><input id="p_con" placeholder="no jeans, no sneakers" value="${esc(P.constraints)}"></div></div>
+    <div class="actions"><button class="btn" id="p_go">Get outfits</button></div></div><div id="p_res"></div></div>`;
+  $$('.chip[data-o]').forEach(c=>c.onclick=()=>{$('#p_occ').value=P.occasion=c.dataset.o;$$('.chip[data-o]').forEach(x=>x.classList.toggle('on',x===c))});
+  if(P.lastRes) renderPicks(P.lastRes);
+  $('#p_go').onclick=async()=>{
+    P.occasion=$('#p_occ').value;P.date=$('#p_date').value;P.constraints=$('#p_con').value;
+    $('#p_go').disabled=true;
+    $('#p_res').innerHTML='<div class="msg"><div class="spin"></div><div><b>Styling…</b><br><span class="mut">Checking the weather and assembling outfits.</span></div></div>';
+    try{P.lastRes=await api('/picks',json('POST',{occasion:P.occasion,date:P.date,constraints:P.constraints}));renderPicks(P.lastRes)}
+    catch(e){$('#p_res').innerHTML=`<div class="msg err">${IC.info}<div>${esc(e.message)}</div></div>`}
+    $('#p_go').disabled=false};
+}
+function renderPicks(r){
+  const w=r.weather;
+  $('#p_res').innerHTML=(w?`<div class="msg ok">${IC.info}<div><b>${esc(w.date)}${w.location?' · '+esc(w.location):''}</b> — ${esc(w.text)}</div></div>`:'')
+   +r.notes.map(n=>`<div class="msg warn">${IC.info}<div>${esc(n)}</div></div>`).join('')
+   +r.outfits.map(o=>`<div class="card-p" style="margin-top:14px" data-i="${o.index}">
+     <div class="sec-t"><h3>${esc(o.name||'Outfit '+(o.index+1))}</h3><span class="pill">${o.source=='llm'?'AI stylist':'Rules'}</span></div>
+     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin:10px 0">${o.items.map(i=>`
+       <div class="item" data-id="${i.id}"><div class="ph"><img src="${i.image_url}" alt=""></div>
+       <div class="meta" style="padding:6px 8px"><div class="nm" style="font-size:12.5px">${esc(i.name||i.type)}</div></div></div>`).join('')}</div>
+     <p style="margin:0 0 12px">${esc(o.rationale)}</p>
+     <div class="actions" style="margin-top:0">
+       <button class="btn sm" data-fb="1">👍 Wear &amp; log</button>
+       <button class="btn sec sm" data-edit="${o.index}">🧩 Edit in Builder</button>
+       <button class="btn sec sm" data-fb="0">👎 Not for me</button>
+     </div></div>`).join('');
+  $$('#p_res .item').forEach(c=>c.onclick=()=>openItem(+c.dataset.id));
+  $$('#p_res [data-edit]').forEach(b=>b.onclick=()=>{
+    const o=r.outfits.find(x=>x.index===+b.dataset.edit);if(!o)return;
+    B.ids=[...o.item_ids];B.name=o.name||'';B.occasion=P.occasion||'Everyday';B.date=P.date||todayISO();B.notes=o.rationale||'';
+    P.sub='build';viewPicks()});
+  $$('#p_res [data-fb]').forEach(b=>b.onclick=async()=>{
+    const card=b.closest('[data-i]');await api(`/picks/${r.id}/feedback`,json('POST',{accepted:b.dataset.fb=='1',outfit_index:+card.dataset.i}));
+    toast(b.dataset.fb=='1'?'Logged to Past Outfits!':'Got it, won\'t suggest that again');
+    if(b.dataset.fb=='0')card.remove();else viewPicks()});
+}
+
+async function viewBuilder(){
+  const items=await api('/items?status=active&limit=1000');
+  const byId=Object.fromEntries(items.map(i=>[i.id,i]));
+  const occ=['Everyday','Work','Date night','Wedding','Interview','Gym'];
+  function draw(){
+    const chosen=B.ids.map(id=>byId[id]).filter(Boolean);
+    const types=chosen.map(i=>i.type);
+    const hasOne=types.some(t=>SLOTS['One-piece'].includes(t));
+    const hasTop=types.some(t=>SLOTS.Tops.includes(t)), hasBot=types.some(t=>SLOTS.Bottoms.includes(t)), hasShoes=types.some(t=>SLOTS.Shoes.includes(t));
+    const complete=hasOne||(hasTop&&hasBot);
+    const statusTxt=!chosen.length?'Tap items from your closet below to assemble an outfit'
+      :complete?(hasShoes?'✓ Complete outfit (ready to log)':'✓ Core outfit ready (optional: add shoes or accessories)')
+      :'Tip: add a '+(hasTop?'bottom':'top')+' (or a dress/suit) to complete the look';
+    const shown=items.filter(i=>{
+      if(B.slot && !(SLOTS[B.slot]||[]).includes(i.type)) return false;
+      if(B.q){const q=B.q.toLowerCase();return (i.name+' '+i.type+' '+i.colors.join(' ')+' '+i.material).toLowerCase().includes(q)}
+      return true;
+    });
+    $('#p_body').innerHTML=`<div class="card-p" style="margin-bottom:18px">
+      <div class="sec-t"><h3>Outfit Canvas</h3><span class="pill ${complete?'ok':''}">${esc(statusTxt)}</span></div>
+      ${chosen.length?`<div class="tray">${chosen.map(i=>`<div class="mini"><img src="${i.image_url}" alt=""><span>${esc(i.name||i.type)}</span><button data-rm="${i.id}" title="Remove">×</button></div>`).join('')}</div>`
+        :`<div class="msg" style="margin:10px 0">${IC.info}<div>Pick pieces from the grid below to mix &amp; match a past or planned outfit.</div></div>`}
+      <div class="grid3">
+        <div><label>Date worn</label><input id="b_date" type="date" value="${esc(B.date||todayISO())}"></div>
+        <div><label>Occasion</label><input id="b_occ" list="b_occs" value="${esc(B.occasion)}" placeholder="Work, Casual, Dinner…"><datalist id="b_occs">${occ.map(o=>`<option value="${o}">`).join('')}</datalist></div>
+        <div><label>Outfit name (optional)</label><input id="b_name" value="${esc(B.name)}" placeholder="Auto-named if blank"></div>
+      </div>
+      <label>Notes</label><input id="b_notes" value="${esc(B.notes)}" placeholder="How it felt, where you wore it…">
+      <div class="actions">
+        <button class="btn" id="b_save" ${chosen.length?'':'disabled'}>Save to Past Outfits (${chosen.length})</button>
+        <button class="btn sec" id="b_clear" ${chosen.length?'':'disabled'}>Clear</button>
+      </div></div>
+      <div class="search">${IC.search}<input id="b_q" type="search" placeholder="Filter closet items…" value="${esc(B.q)}"></div>
+      <div class="chips">${['',...Object.keys(SLOTS)].map(s=>`<button class="chip ${B.slot===s?'on':''}" data-sl="${s}">${s||'All pieces'}</button>`).join('')}</div>
+      <div class="grid">${shown.map(i=>{const on=B.ids.includes(i.id);return `<div class="item ${on?'sel':''}" data-pick="${i.id}">
+        <div class="ph"><img loading="lazy" src="${i.image_url}" alt=""></div>
+        ${on?'<span class="chk">✓</span>':''}
+        <div class="meta"><div class="nm">${esc(i.name||i.type)}</div>
+         <div class="sub">${i.colors.slice(0,3).map(dot).join('')}<span>${esc(i.type)}${i.size?' · '+esc(i.size):''}</span></div></div></div>`}).join('')
+        ||'<div class="empty" style="grid-column:1/-1"><p>No active items match this filter.</p></div>'}</div>`;
+
+    const sync=()=>{B.date=$('#b_date').value;B.occasion=$('#b_occ').value;B.name=$('#b_name').value;B.notes=$('#b_notes').value};
+    ['b_date','b_occ','b_name','b_notes'].forEach(k=>$('#'+k).oninput=sync);
+    $('#b_q').oninput=e=>{sync();B.q=e.target.value;draw();const el=$('#b_q');el.focus();el.setSelectionRange(el.value.length,el.value.length)};
+    $$('[data-sl]').forEach(c=>c.onclick=()=>{sync();B.slot=c.dataset.sl;draw()});
+    $$('[data-rm]').forEach(b=>b.onclick=()=>{sync();B.ids=B.ids.filter(x=>x!==+b.dataset.rm);draw()});
+    $$('[data-pick]').forEach(c=>c.onclick=()=>{sync();const id=+c.dataset.pick;B.ids=B.ids.includes(id)?B.ids.filter(x=>x!==id):[...B.ids,id];draw()});
+    $('#b_clear').onclick=()=>{B.ids=[];B.name='';B.notes='';draw()};
+    $('#b_save').onclick=async()=>{
+      sync();$('#b_save').disabled=true;
+      try{await api('/outfits',json('POST',{item_ids:B.ids,worn_date:B.date,occasion:B.occasion,name:B.name,notes:B.notes}));
+        B.ids=[];B.name='';B.notes='';toast('Saved to Past Outfits');P.sub='history';viewPicks()}
+      catch(e){toast(e.message);$('#b_save').disabled=false}};
+  }
+  draw();
+}
+
+function viewHistory(initial){
+  let q='';
+  $('#p_body').innerHTML=`<div class="narrow">
+    <div class="search">${IC.search}<input id="h_q" type="search" placeholder="Search past outfits by occasion, item, date, notes…"></div>
+    <div id="h_list"></div></div>`;
+  const drawList=list=>{
+    $('#h_list').innerHTML=list.map(o=>`<div class="card-p" style="margin-bottom:14px" data-oid="${o.id}">
+      <div class="sec-t" style="justify-content:space-between;flex-wrap:wrap">
+        <div><h3>${esc(o.name||'Outfit')}</h3>
+          <span class="mut" style="font-size:13px">${esc(o.worn_date)}${o.occasion?' · '+esc(o.occasion):''}${o.weather?' · '+esc(o.weather.text):''}</span></div>
+        <span class="pill">${o.source=='pick'?'AI pick':o.source=='agent'?'Agent':'Built'}</span>
+      </div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px;margin:10px 0">${o.items.map(i=>`
+        <div class="item" data-id="${i.id}"><div class="ph"><img loading="lazy" src="${i.image_url}" alt=""></div>
+        <div class="meta" style="padding:6px 8px"><div class="nm" style="font-size:12px">${esc(i.name||i.type)}</div></div></div>`).join('')}</div>
+      ${o.notes?`<p style="margin:0 0 12px" class="mut">${esc(o.notes)}</p>`:''}
+      <div class="actions" style="margin-top:0">
+        <button class="btn sec sm" data-again="${o.id}">↻ Wear today</button>
+        <button class="btn sec sm" data-remix="${o.id}">🧩 Remix in Builder</button>
+        <button class="btn danger sm" data-del="${o.id}" style="flex:0">Delete</button>
+      </div></div>`).join('')
+      ||`<div class="empty">${IC.closet}<h3>No past outfits yet</h3><p>Log outfits you wear via Suggestions ("👍 Wear &amp; log") or assemble one in the Outfit Builder.</p>
+         <div style="display:flex;gap:10px;justify-content:center;margin-top:12px"><button class="btn" id="h_to_b">Open Builder</button><button class="btn sec" id="h_to_s">Get Suggestions</button></div></div>`;
+    if($('#h_to_b'))$('#h_to_b').onclick=()=>{P.sub='build';viewPicks()};
+    if($('#h_to_s'))$('#h_to_s').onclick=()=>{P.sub='suggest';viewPicks()};
+    $$('#h_list .item').forEach(c=>c.onclick=()=>openItem(+c.dataset.id));
+    $$('[data-again]').forEach(b=>b.onclick=async()=>{
+      const o=list.find(x=>x.id===+b.dataset.again);if(!o)return;
+      await api('/outfits',json('POST',{item_ids:o.item_ids,worn_date:todayISO(),occasion:o.occasion,name:o.name,notes:o.notes}));
+      toast('Logged for today!');viewPicks()});
+    $$('[data-remix]').forEach(b=>b.onclick=()=>{
+      const o=list.find(x=>x.id===+b.dataset.remix);if(!o)return;
+      B.ids=[...o.item_ids];B.name=o.name;B.occasion=o.occasion;B.notes=o.notes;B.date=todayISO();
+      P.sub='build';viewPicks()});
+    $$('[data-del]').forEach(b=>b.onclick=async()=>{
+      if(!confirm('Delete this past outfit log?'))return;
+      await api('/outfits/'+b.dataset.del,{method:'DELETE'});toast('Deleted');viewPicks()});
+  };
+  drawList(initial);
+  $('#h_q').oninput=e=>{q=e.target.value;clearTimeout(viewHistory.t);viewHistory.t=setTimeout(async()=>drawList(await api('/outfits?'+new URLSearchParams(q?{q}:{}))),200)};
+}
+
+/* ---------- add ---------- */
+function viewAdd(){
+  $('#main').innerHTML=`<div class="narrow"><div class="hero"><h2>Add an item</h2></div>
+   <label class="drop" id="drop" style="margin:0;text-transform:none;letter-spacing:0;color:inherit;font-size:inherit">
+     <input id="file" type="file" accept="image/*">
+     <div id="dz"><div class="big">${IC.cam}</div><h3>Take or choose a photo</h3><p class="mut" style="margin:4px 0 0">Tap here, drag a picture in, or pull straight from a retailer link below</p>
+     <div class="tips"><span>Lay flat or hang</span><span>Fill the frame</span><span>Plain background</span><span>Even light</span></div></div></label>
+   <div class="card-p" style="margin-top:14px">
+     <label style="margin-top:0">Retailer product link (optional — auto-pulls brand, price, fabric &amp; photo)</label>
+     <div class="modelrow"><input id="u_link" placeholder="https://…"><button class="btn sec" id="u_fetch" type="button">Fetch listing</button></div>
+     <div id="u_scrape"></div>
+     <div class="grid2">
+       <div><label>Size</label><input id="u_size" placeholder="M, 32x32, US 10…"></div>
+       <div><label>Fit note (optional)</label><input id="u_fit" placeholder="slim fit, runs large"></div>
+     </div>
+     <div class="grid3">
+       <div><label>Brand / Store</label><input id="u_brand" placeholder="Auto-filled from link"></div>
+       <div><label>Price</label><input id="u_price" type="number" step="0.01" placeholder="Auto-filled"></div>
+       <div><label>Notes</label><input id="u_notes" placeholder="Optional"></div>
+     </div>
+   </div>
+   <div class="actions"><button class="btn" id="go" disabled>Upload &amp; analyze</button></div><div id="st"></div></div>`;
+  let file=null, scrapedPhoto='';
+  const refreshBtn=()=>{ $('#go').disabled = !(file || scrapedPhoto || $('#u_link').value.trim().startsWith('http')); };
+  const set=f=>{if(!f)return;file=f;refreshBtn();
+    $('#dz').innerHTML=`<img src="${URL.createObjectURL(f)}"><p class="mut" style="margin:10px 0 0">${esc(f.name)} · tap to change</p>`};
+  $('#file').onchange=e=>set(e.target.files[0]);
+  $('#u_link').oninput=refreshBtn;
+  const dr=$('#drop');['dragenter','dragover'].forEach(n=>dr.addEventListener(n,e=>{e.preventDefault();dr.classList.add('over')}));
+  ['dragleave','drop'].forEach(n=>dr.addEventListener(n,e=>{e.preventDefault();dr.classList.remove('over')}));
+  dr.addEventListener('drop',e=>set(e.dataTransfer.files[0]));
+  $('#u_fetch').onclick=async()=>{
+    const url=$('#u_link').value.trim();if(!url)return toast('Paste a retailer URL first');
+    $('#u_fetch').disabled=true;$('#u_fetch').textContent='Fetching…';
+    try{
+      const info=await api('/scrape',json('POST',{url}));
+      if(info.retailer_name && !$('#u_brand').value) $('#u_brand').value=info.retailer_name;
+      if(info.price!=null && !$('#u_price').value) $('#u_price').value=info.price;
+      if(info.size_fit && !$('#u_fit').value) $('#u_fit').value=info.size_fit;
+      if(!file && info.image_urls && info.image_urls[0]){
+        scrapedPhoto=info.image_urls[0];
+        $('#dz').innerHTML=`<img src="${esc(scrapedPhoto)}"><p class="mut" style="margin:10px 0 0">Pulled from listing · tap to upload your own photo instead</p>`;
+      }
+      refreshBtn();
+      $('#u_scrape').innerHTML=`<div class="msg ok">${IC.info}<div><b>Pulled listing:</b> ${esc(info.name||'Product')}${info.material?' · '+esc(info.material):''}${info.price!=null?' · $'+esc(info.price):''}</div></div>`;
+    }catch(e){$('#u_scrape').innerHTML=`<div class="msg warn">${IC.info}<div>${esc(e.message)} — you can still upload a photo manually.</div></div>`}
+    $('#u_fetch').disabled=false;$('#u_fetch').textContent='Fetch listing';
+  };
+  $('#go').onclick=async()=>{
+    const fd=new FormData();
+    if(file) fd.append('photo',file);
+    else if(scrapedPhoto) fd.append('photo_url',scrapedPhoto);
+    fd.append('retailer_url',$('#u_link').value.trim());
+    fd.append('size',$('#u_size').value);
+    fd.append('size_fit',$('#u_fit').value);
+    fd.append('retailer_name',$('#u_brand').value);
+    fd.append('price',$('#u_price').value);
+    fd.append('notes',$('#u_notes').value);
+    $('#st').innerHTML='<div class="msg"><div class="spin"></div><div><b>Pulling details, cropping &amp; analyzing…</b><br><span class="mut">Combining listing info with vision analysis.</span></div></div>';$('#go').disabled=true;
+    try{const it=await api('/items',{method:'POST',body:fd});openDraft(it)}catch(e){$('#st').innerHTML=`<div class="msg err">${IC.info}<div>${esc(e.message)}</div></div>`;refreshBtn()}};
+}
+function openDraft(i){
+  $('#main').innerHTML=`<div class="narrow"><div class="hero"><h2>Review new item</h2></div><div class="card-p">
+   <img class="pre" style="width:100%;max-height:340px;object-fit:contain;background:#f4f4f2;border-radius:12px" src="${i.image_url}">
+   ${i.vision_status=='ok'?`<div class="msg ok">${IC.info}<div>Cropped and analyzed. Check the details, then add it.</div></div>`
+     :`<div class="msg warn">${IC.info}<div>Vision ${esc(i.vision_status)}${i.vision_error?': '+esc(i.vision_error):''}. Fill in details manually or check Settings.</div></div>`}
+   ${itemForm(i)}<div class="actions"><button class="btn" id="ok">Add to closet</button><button class="btn sec" id="later">Keep as draft</button></div></div></div>`;
+  $('#ok').onclick=async()=>{await api('/items/'+i.id,json('PATCH',{...formVals(),status:'active'}));toast('Added to closet');go('closet')};
+  $('#later').onclick=async()=>{await api('/items/'+i.id,json('PATCH',formVals()));toast('Saved as draft');go('closet')};
+}
+
+/* ---------- settings ---------- */
+async function viewSettings(){
+  const [s, lr]=await Promise.all([api('/settings'), api('/prefs/learned')]);
+  const same=s.stylist_same_as_vision!=='false';
+  $('#main').innerHTML=`<div class="narrow"><div class="hero"><h2>Settings</h2></div>
+
+  <div class="card-p"><div class="sec-t"><h3>Vision &amp; Cropping</h3><span class="pill" id="pill">Not tested</span></div>
+   <p class="mut" style="margin:0 0 4px">OpenAI-compatible vision server (LM Studio, Ollama <code>/v1</code>…) for tagging clothing photos, plus local background removal.</p>
+   <label>Base URL</label><input id="s_url" value="${esc(s.llm_base_url)}" placeholder="http://192.168.1.50:1234/v1">
+   <label>Vision model</label><div class="modelrow"><input id="s_model" list="models" value="${esc(s.llm_model)}" placeholder="vision model id"><datalist id="models"></datalist>
+     <button class="btn sec" id="fetch">Fetch</button></div>
+   <label>API key (optional)</label><input id="s_key" type="password" value="${esc(s.llm_api_key)}">
+   <div class="grid2">
+     <div><label>Timeout (seconds)</label><input id="s_to" type="number" value="${esc(s.llm_timeout)}"></div>
+     <div><label>Image max size (px)</label><select id="s_side">${[512,768,1024,1536].map(n=>`<option value="${n}" ${+s.vision_max_side===n?'selected':''}>${n}px${n===1024?' (default)':n<1024?' (faster)':''}</option>`).join('')}</select></div>
+   </div>
+   <div class="grid3">
+     <div><label>Attribute extraction</label><select id="s_en"><option value="true">Enabled</option><option value="false" ${s.llm_enabled=='false'?'selected':''}>Disabled</option></select></div>
+     <div><label>Background crop</label><select id="s_crop"><option value="true">Enabled</option><option value="false" ${s.crop_enabled=='false'?'selected':''}>Disabled</option></select></div>
+     <div><label>Fast mode (/no_think)</label><select id="s_vnothink"><option value="false">Off</option><option value="true" ${s.vision_no_think=='true'?'selected':''}>On (Qwen3)</option></select></div>
+   </div>
+   <div class="actions"><button class="btn" id="save">Save vision settings</button><button class="btn sec" id="test">Save &amp; test connection</button></div><div id="res"></div></div>
+
+  <div class="card-p" style="margin-top:16px"><div class="sec-t"><h3>Stylist model (Outfit Picks)</h3><span class="pill" id="st_pill">${same?'Uses vision model':'Separate'}</span></div>
+   <p class="mut" style="margin:0 0 4px">Optional separate text LLM for faster outfit assembly (does not need image support).</p>
+   <label>Mode</label><select id="st_same"><option value="true" ${same?'selected':''}>Use same server &amp; model as Vision</option><option value="false" ${!same?'selected':''}>Use a separate model / server</option></select>
+   <div id="st_box" class="${same?'hide':''}">
+     <label>Stylist Base URL</label><input id="st_url" value="${esc(s.stylist_base_url||s.llm_base_url)}" placeholder="http://192.168.1.50:1234/v1">
+     <label>Stylist model</label><div class="modelrow"><input id="st_model" list="st_models" value="${esc(s.stylist_model)}" placeholder="fast text model id"><datalist id="st_models"></datalist>
+       <button class="btn sec" id="st_fetch">Fetch</button></div>
+     <label>Stylist API key (optional)</label><input id="st_key" type="password" value="${esc(s.stylist_api_key)}">
+   </div>
+   <div class="grid2">
+     <div><label>Stylist timeout (seconds)</label><input id="st_to" type="number" value="${esc(s.stylist_timeout)}"></div>
+     <div><label>Fast mode (/no_think)</label><select id="st_nothink"><option value="false">Off</option><option value="true" ${s.stylist_no_think=='true'?'selected':''}>On (Qwen3)</option></select></div>
+   </div>
+   <div class="actions"><button class="btn" id="st_save">Save stylist settings</button><button class="btn sec ${same?'hide':''}" id="st_test">Test stylist connection</button></div><div id="st_res"></div></div>
+
+  <div class="card-p" style="margin-top:16px"><div class="sec-t"><h3>Weather, Seasons &amp; Style</h3></div>
+   <p class="mut" style="margin:0 0 4px">Controls weather forecasts, temperature-to-season rules, and personal style tuning.</p>
+   <div class="grid2">
+     <div><label>Location (city or ZIP)</label><input id="pf_loc" value="${esc(s.weather_location)}" placeholder="Seattle, or 94110"></div>
+     <div><label>Temperature units</label><select id="pf_units"><option value="C">Celsius (°C)</option><option value="F" ${s.units=='F'?'selected':''}>Fahrenheit (°F)</option></select></div>
+   </div>
+   <label>Season cutoffs — daily average temp in °C (Winter ≤ W · Cool/Fall/Spring ≤ C · Mild ≤ M · Summer &gt; M)</label>
+   <div class="grid3">
+     <div><label style="margin-top:4px">Winter max (°C)</label><input id="t_win" type="number" step="1" value="${esc(s.temp_winter_max_c)}"></div>
+     <div><label style="margin-top:4px">Cool max (°C)</label><input id="t_cool" type="number" step="1" value="${esc(s.temp_cool_max_c)}"></div>
+     <div><label style="margin-top:4px">Mild max (°C)</label><input id="t_mild" type="number" step="1" value="${esc(s.temp_mild_max_c)}"></div>
+   </div>
+   <label>Style notes</label><textarea id="pf_style" rows="3" placeholder="e.g. smart casual, I like earth tones, never wear shorts to work">${esc(s.style_notes)}</textarea>
+   <label>Learn from outfit 👍 / 👎 feedback</label>
+   <select id="pf_learn"><option value="true" ${s.learn_from_feedback!=='false'?'selected':''}>Enabled — adapt recommendations from history</option><option value="false" ${s.learn_from_feedback=='false'?'selected':''}>Disabled</option></select>
+   ${lr.total?`<div class="msg" style="margin-top:10px">${IC.info}<div><b>Feedback history:</b> ${lr.accepted} liked · ${lr.rejected} rejected${lr.summary?' — '+esc(lr.summary):' (give 3+ ratings to unlock taste summary)'}</div></div>`:''}
+   <div class="actions"><button class="btn" id="pf_save">Save weather &amp; season rules</button></div></div>
+
+  <div class="card-p" style="margin-top:16px"><div class="sec-t"><h3>Backup &amp; Restore</h3></div>
+   <p class="mut" style="margin:0 0 8px">Export your entire SQLite catalog, original + cropped photos, and <code>items.json</code> as a single portable <code>.zip</code> (API keys are excluded). Daily safety backups are also kept in <code>data/backups/</code>.</p>
+   <div class="actions" style="margin-top:8px">
+     <a class="btn" href="/api/backup" download style="text-decoration:none">⬇ Download backup (.zip)</a>
+     <label class="btn sec" style="margin:0;text-transform:none;letter-spacing:0">⬆ Restore from .zip<input id="bk_file" type="file" accept=".zip,application/zip" style="display:none"></label>
+   </div><div id="bk_res"></div></div>
+  </div>`;
+
+  const vVals=()=>({llm_base_url:$('#s_url').value,llm_model:$('#s_model').value,llm_api_key:$('#s_key').value,llm_timeout:$('#s_to').value,
+    vision_max_side:$('#s_side').value,llm_enabled:$('#s_en').value,crop_enabled:$('#s_crop').value,vision_no_think:$('#s_vnothink').value});
+  $('#save').onclick=async()=>{try{await api('/settings',json('PUT',vVals()));toast('Vision settings saved')}catch(e){toast(e.message)}};
+  const test=async()=>{$('#res').innerHTML='<div class="msg"><div class="spin"></div>Testing…</div>';
+    const r=await api('/settings/test',json('POST',{...vVals(),role:'vision'}));
+    if(r.ok){$('#models').innerHTML=r.models.map(m=>`<option value="${esc(m)}">`).join('');$('#pill').className='pill ok';$('#pill').textContent='Connected';
+      $('#res').innerHTML=`<div class="msg ok">${IC.info}<div>Connected. ${r.models.length} models: ${esc(r.models.join(', '))}</div></div>`}
+    else{$('#pill').className='pill err';$('#pill').textContent='Failed';$('#res').innerHTML=`<div class="msg err">${IC.info}<div>${esc(r.error)}</div></div>`}};
+  $('#test').onclick=test;$('#fetch').onclick=test;
+
+  $('#st_same').onchange=e=>{const on=e.target.value==='true';$('#st_box').classList.toggle('hide',on);$('#st_test').classList.toggle('hide',on);$('#st_pill').textContent=on?'Uses vision model':'Separate'};
+  const stVals=()=>({stylist_same_as_vision:$('#st_same').value,stylist_base_url:$('#st_url').value,stylist_model:$('#st_model').value,
+    stylist_api_key:$('#st_key').value,stylist_timeout:$('#st_to').value,stylist_no_think:$('#st_nothink').value});
+  $('#st_save').onclick=async()=>{try{await api('/settings',json('PUT',stVals()));toast('Stylist settings saved')}catch(e){toast(e.message)}};
+  const stTest=async()=>{$('#st_res').innerHTML='<div class="msg"><div class="spin"></div>Testing stylist…</div>';
+    const r=await api('/settings/test',json('POST',{...stVals(),role:'stylist'}));
+    if(r.ok){$('#st_models').innerHTML=r.models.map(m=>`<option value="${esc(m)}">`).join('');$('#st_pill').className='pill ok';$('#st_pill').textContent='Connected';
+      $('#st_res').innerHTML=`<div class="msg ok">${IC.info}<div>Connected. ${r.models.length} models: ${esc(r.models.join(', '))}</div></div>`}
+    else{$('#st_pill').className='pill err';$('#st_pill').textContent='Failed';$('#st_res').innerHTML=`<div class="msg err">${IC.info}<div>${esc(r.error)}</div></div>`}};
+  $('#st_test').onclick=stTest;$('#st_fetch').onclick=stTest;
+
+  $('#pf_save').onclick=async()=>{
+    try{
+      await api('/settings',json('PUT',{weather_location:$('#pf_loc').value,units:$('#pf_units').value,style_notes:$('#pf_style').value,
+        temp_winter_max_c:$('#t_win').value,temp_cool_max_c:$('#t_cool').value,temp_mild_max_c:$('#t_mild').value,learn_from_feedback:$('#pf_learn').value}));
+      try{const w=await api('/weather');toast('Saved · '+w.text)}catch(e){toast('Saved')}
+    }catch(e){toast(e.message)}
+  };
+
+  $('#bk_file').onchange=async e=>{
+    const f=e.target.files[0];e.target.value='';if(!f)return;
+    if(!confirm('Restore from '+f.name+'? Current data will be backed up to data/backups/ first, then replaced.'))return;
+    const fd=new FormData();fd.append('file',f);
+    $('#bk_res').innerHTML='<div class="msg"><div class="spin"></div>Restoring backup…</div>';
+    try{const r=await api('/restore',{method:'POST',body:fd});
+      $('#bk_res').innerHTML=`<div class="msg ok">${IC.info}<div>Restored ${r.items} items and ${r.photos} photos (pre-restore safety copy: <code>${esc(r.safety_backup)}</code>).</div></div>`;
+      toast('Backup restored')}
+    catch(x){$('#bk_res').innerHTML=`<div class="msg err">${IC.info}<div>${esc(x.message)}</div></div>`}
+  };
+}
+go(/^#(picks|add|settings)$/.test(location.hash)?location.hash.slice(1):'closet');
+window.addEventListener('offline',()=>toast('You are offline'));window.addEventListener('online',()=>toast('Back online'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js');
+</script>
+</body>
+</html>
