@@ -47,3 +47,46 @@ Open the server URL on iOS Safari or Android Chrome → **Add to Home Screen**. 
   - `wardrobe_analytics` (Cost-Per-Wear, neglected items, closet value & brand/type breakdowns)
   - `wardrobe_create_packing_list`, `wardrobe_list_packing_lists`, `wardrobe_get_packing_list`, `wardrobe_update_packing_list`, `wardrobe_delete_packing_list` (`confirm: true` required)
 - **Resources**: `wardrobe://item/{id}/crop` (cropped garment JPEG for vision-capable agents)
+
+## Connecting to Hermes Agent
+
+You can also generate a token and copy a pre-filled Hermes prompt directly inside the Web UI under **Settings → 🤖 Connect Hermes / MCP Agent**.
+
+### A. Prompt for Hermes When WardrobeAi Is *Already Running*
+Paste this directly to Hermes (replace `<wardrobe-ip-or-tailscale-host>` and `<your-mcp-token>`):
+
+```text
+Connect to my already-running WardrobeAi MCP server by adding this entry under `mcp_servers` in `~/.hermes/config.yaml`:
+
+mcp_servers:
+  wardrobe:
+    url: "http://<wardrobe-ip-or-tailscale-host>:8000/mcp/"
+    headers:
+      Authorization: "Bearer <your-mcp-token>"
+    timeout: 300
+    connect_timeout: 60
+
+After updating `~/.hermes/config.yaml`, reload your MCP servers, verify all `wardrobe_*` tools are available, and run `wardrobe_closet_summary` and `wardrobe_analytics` to confirm the connection works.
+```
+*(If Hermes and WardrobeAi run on the exact same machine, use `http://127.0.0.1:8000/mcp/`. You can also use local `stdio` via `command: "docker"` and `args: ["exec", "-i", "wardrobe", "wardrobe-mcp", "serve"]`.)*
+
+### B. Prompt for Hermes to Deploy From Scratch *and* Connect
+If WardrobeAi isn't deployed on your Linux box yet, send this to Hermes:
+
+```text
+Clone https://github.com/Preethum/WardrobeAi.git into ~/WardrobeAi on this server and bring it up with Docker Compose:
+1. Copy .env.example to .env, generate a strong random MCP_TOKEN, and set PUBLIC_URL to http://<this-server-tailscale-or-lan-ip>:8000.
+2. Run `docker compose up -d --build` and verify `curl http://127.0.0.1:8000/healthz` returns `{"ok":true}`.
+3. Register WardrobeAi in `~/.hermes/config.yaml` under `mcp_servers.wardrobe` pointing to `http://127.0.0.1:8000/mcp/` with `Authorization: "Bearer <MCP_TOKEN>"` and `timeout: 300`.
+4. Reload MCP servers, call `wardrobe_closet_summary`, and share the Web UI URL with me.
+```
+
+### C. Everyday Prompts for Hermes
+- **Add an item with photo + size + retailer link**:
+  > *"Add this item to my active closet (`auto_activate=true`): size `M`, link `https://...` [attach photo]. Pull brand, price, and fabric % from the listing (or pass page details in `listing_text` if scraping is blocked)."*
+- **Daily outfit picks**:
+  > *"What should I wear today for smart-casual office work (no jeans)? Log whichever outfit I choose."*
+- **Cost-Per-Wear & neglected items**:
+  > *"Check `wardrobe_analytics`: show my best cost-per-wear items and build an outfit using a neglected piece I haven't worn in 60+ days."*
+- **Travel capsule packing list**:
+  > *"Build a 4-day carry-on packing list (`wardrobe_create_packing_list`) for Chicago starting Friday: 2 work days, 1 nice dinner, 1 casual travel day."*

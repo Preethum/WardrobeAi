@@ -765,6 +765,23 @@ async function viewSettings(){
    ${lr.total?`<div class="msg" style="margin-top:10px">${IC.info}<div><b>Feedback history:</b> ${lr.accepted} liked · ${lr.rejected} rejected${lr.summary?' — '+esc(lr.summary):' (give 3+ ratings to unlock taste summary)'}</div></div>`:''}
    <div class="actions"><button class="btn" id="pf_save">Save weather &amp; season rules</button></div></div>
 
+  <div class="card-p" style="margin-top:16px"><div class="sec-t"><h3>🤖 Connect Hermes / MCP Agent</h3>
+     <span class="pill ${s.mcp_http_enabled?'ok':'warn'}" id="mcp_pill">${s.mcp_http_enabled?'HTTP MCP Active':'Token Needed'}</span></div>
+   <p class="mut" style="margin:0 0 8px">Connect Hermes (or any MCP agent) to this running WardrobeAi instance over LAN / Tailscale.</p>
+   <label>MCP Endpoint URL</label>
+   <input id="mcp_url" value="${esc(location.origin+'/mcp/')}" placeholder="http://192.168.1.50:8000/mcp/">
+   <label>MCP Bearer Token ${s.mcp_from_env?'(locked by MCP_TOKEN env var)':''}</label>
+   <div class="modelrow">
+     <input id="mcp_tok" type="text" value="${esc(s.mcp_from_env?'***':s.mcp_token)}" ${s.mcp_from_env?'disabled':''} placeholder="Generate or type a secret token">
+     ${s.mcp_from_env?'':'<button class="btn sec" id="mcp_gen" type="button">Generate</button><button class="btn" id="mcp_save" type="button">Save</button>'}
+   </div>
+   <label>Prompt to paste into Hermes (when WardrobeAi is already running)</label>
+   <textarea id="mcp_prompt" rows="6" readonly style="font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px"></textarea>
+   <div class="actions" style="margin-top:10px">
+     <button class="btn" id="mcp_copy_p" type="button">📋 Copy Prompt for Hermes</button>
+     <button class="btn sec" id="mcp_copy_y" type="button">📋 Copy config.yaml Snippet</button>
+   </div></div>
+
   <div class="card-p" style="margin-top:16px"><div class="sec-t"><h3>Backup &amp; Restore</h3></div>
    <p class="mut" style="margin:0 0 8px">Export your entire SQLite catalog, original + cropped photos, and <code>items.json</code> as a single portable <code>.zip</code> (API keys are excluded). Daily safety backups are also kept in <code>data/backups/</code>.</p>
    <div class="actions" style="margin-top:8px">
@@ -801,6 +818,31 @@ async function viewSettings(){
       try{const w=await api('/weather');toast('Saved · '+w.text)}catch(e){toast('Saved')}
     }catch(e){toast(e.message)}
   };
+
+  const buildMcpTexts=()=>{
+    const u=$('#mcp_url').value.trim();
+    const rawTok=$('#mcp_tok').value.trim();
+    const tok=(!rawTok||rawTok==='***')?'<YOUR_MCP_TOKEN>':rawTok;
+    const yaml=`mcp_servers:\n  wardrobe:\n    url: "${u}"\n    headers:\n      Authorization: "Bearer ${tok}"\n    timeout: 300\n    connect_timeout: 60`;
+    const prompt=`Connect to my already-running WardrobeAi MCP server by adding this entry under \`mcp_servers\` in \`~/.hermes/config.yaml\`:\n\n${yaml}\n\nAfter updating \`~/.hermes/config.yaml\`, reload your MCP servers, verify all \`wardrobe_*\` tools are available, and run \`wardrobe_closet_summary\` and \`wardrobe_analytics\` to confirm the connection works.`;
+    $('#mcp_prompt').value=prompt;
+    return {yaml,prompt};
+  };
+  buildMcpTexts();
+  $('#mcp_url').oninput=buildMcpTexts;$('#mcp_tok').oninput=buildMcpTexts;
+  if($('#mcp_gen'))$('#mcp_gen').onclick=()=>{
+    const arr=new Uint8Array(24);crypto.getRandomValues(arr);
+    $('#mcp_tok').value=[...arr].map(b=>b.toString(16).padStart(2,'0')).join('');
+    buildMcpTexts();
+  };
+  if($('#mcp_save'))$('#mcp_save').onclick=async()=>{
+    const v=$('#mcp_tok').value.trim();
+    await api('/settings',json('PUT',{mcp_token:v}));
+    $('#mcp_pill').className='pill '+(v?'ok':'warn');$('#mcp_pill').textContent=v?'HTTP MCP Active':'Token Needed';
+    toast('MCP token saved');
+  };
+  $('#mcp_copy_p').onclick=async()=>{await navigator.clipboard.writeText(buildMcpTexts().prompt);toast('Hermes setup prompt copied!')};
+  $('#mcp_copy_y').onclick=async()=>{await navigator.clipboard.writeText(buildMcpTexts().yaml);toast('config.yaml snippet copied!')};
 
   $('#bk_file').onchange=async e=>{
     const f=e.target.files[0];e.target.value='';if(!f)return;

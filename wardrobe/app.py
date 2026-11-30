@@ -12,6 +12,10 @@ from .mcp_server import mcp
 STATIC = Path(__file__).parent / "static"
 
 
+def effective_mcp_token() -> str:
+    return config.MCP_TOKEN or vision.get_settings().get("mcp_token", "")
+
+
 class BearerMCP:
     """ASGI wrapper: Bearer-token auth in front of the streamable-HTTP MCP app."""
 
@@ -20,7 +24,7 @@ class BearerMCP:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http":
-            token = config.MCP_TOKEN
+            token = effective_mcp_token()
             hdr = dict(scope["headers"]).get(b"authorization", b"").decode()
             if not token:
                 resp = JSONResponse({"error": "MCP_TOKEN not configured; HTTP MCP disabled"}, 503)
@@ -130,7 +134,10 @@ def create_app() -> FastAPI:
 
     @app.get("/api/settings")
     def get_settings():
-        return _mask(vision.get_settings())
+        out = _mask(vision.get_settings())
+        out["mcp_http_enabled"] = bool(effective_mcp_token())
+        out["mcp_from_env"] = bool(config.MCP_TOKEN)
+        return out
 
     @app.put("/api/settings")
     def put_settings(body: dict = Body(...)):
