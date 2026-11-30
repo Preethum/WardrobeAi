@@ -4,7 +4,7 @@ import sys
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
-from . import catalog, config, db, picks, scraper
+from . import analytics, catalog, config, db, picks, scraper, trips
 
 # Bearer token protects the HTTP transport, so DNS-rebinding host checks are disabled
 # (the container is reached by LAN/Tailscale hostnames).
@@ -176,6 +176,80 @@ def wardrobe_delete_outfit(id: int, confirm: bool = False) -> dict:
         return {"error": "deleting a logged outfit requires confirm=true; ask the user first"}
     try:
         return picks.delete_outfit(id)
+    except catalog.NotFound as e:
+        return _err(e)
+
+
+@mcp.tool()
+def wardrobe_analytics(neglected_days: int = 60) -> dict:
+    """Closet analytics: Cost-Per-Wear (CPW), total wardrobe value, utilization %, best-value & most-worn MVPs,
+    highest-CPW splurges, neglected items (unworn or not worn in >= neglected_days), and brand/type breakdowns."""
+    return analytics.compact_analytics(analytics.compute_analytics(neglected_days=neglected_days))
+
+
+@mcp.tool()
+def wardrobe_create_packing_list(
+    destination: str = "",
+    start_date: str | None = None,
+    days: int = 3,
+    occasions: str = "",
+    luggage: str = "carry-on",
+    constraints: str = "",
+    name: str = "",
+) -> dict:
+    """Generate and save a weather-aware Travel Capsule Packing List for a trip.
+    - `destination`: city/location (geocoded via Open-Meteo for forecast).
+    - `start_date`: YYYY-MM-DD (defaults to today); `days`: 1-14.
+    - `occasions`: e.g. '2 work days, 1 nice dinner, 1 casual travel day'.
+    - `luggage`: 'carry-on' (tight capsule reusing shoes/layers/bottoms) or 'checked'.
+    - `constraints`: optional free text, e.g. 'no jeans'.
+    Returns capsule garments to pack, essentials checklist, and a day-by-day outfit plan."""
+    try:
+        return trips.compact_trip(trips.create_packing_list(
+            destination=destination, start_date=start_date, days=days,
+            occasions=occasions, luggage=luggage, constraints=constraints, name=name,
+        ))
+    except (catalog.NotFound, catalog.Invalid) as e:
+        return _err(e)
+
+
+@mcp.tool()
+def wardrobe_list_packing_lists(limit: int = 20) -> list[dict]:
+    """List saved travel packing lists, newest first."""
+    return [trips.compact_trip(t) for t in trips.list_packing_lists(limit=limit)]
+
+
+@mcp.tool()
+def wardrobe_get_packing_list(id: int) -> dict:
+    """Get a saved travel packing list (capsule items, packed checkoffs, extras, and day-by-day outfit plan)."""
+    try:
+        return trips.compact_trip(trips.get_packing_list(id))
+    except catalog.NotFound as e:
+        return _err(e)
+
+
+@mcp.tool()
+def wardrobe_update_packing_list(
+    id: int,
+    checked_ids: list[int] | None = None,
+    extras: list[dict] | None = None,
+    name: str | None = None,
+    notes: str | None = None,
+) -> dict:
+    """Update a saved packing list (e.g. mark item IDs as packed in `checked_ids` or update `extras` checkoffs)."""
+    try:
+        return trips.compact_trip(trips.update_packing_list(id, checked_ids=checked_ids, extras=extras, name=name, notes=notes))
+    except (catalog.NotFound, catalog.Invalid) as e:
+        return _err(e)
+
+
+@mcp.tool()
+def wardrobe_delete_packing_list(id: int, confirm: bool = False) -> dict:
+    """Delete a saved packing list. REQUIRES confirm=true."""
+    if not confirm:
+        return {"error": "deleting a packing list requires confirm=true; ask the user first"}
+    try:
+        return trips.delete_packing_list(id)
     except catalog.NotFound as e:
         return _err(e)
 

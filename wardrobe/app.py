@@ -6,7 +6,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import backup, catalog, config, db, picks, scraper, vision
+from . import analytics, backup, catalog, config, db, picks, scraper, trips, vision
 from .mcp_server import mcp
 
 STATIC = Path(__file__).parent / "static"
@@ -218,6 +218,40 @@ def create_app() -> FastAPI:
     @app.delete("/api/outfits/{outfit_id}")
     def remove_outfit(outfit_id: int):
         return picks.delete_outfit(outfit_id)
+
+    # ---- analytics (cost-per-wear & neglected items) ----
+    @app.get("/api/analytics")
+    def get_analytics(neglected_days: int = 60):
+        return analytics.compute_analytics(neglected_days=neglected_days)
+
+    # ---- travel packing lists & capsule generator ----
+    @app.get("/api/trips")
+    def get_trips(limit: int = 30):
+        return trips.list_packing_lists(limit=limit)
+
+    @app.post("/api/trips")
+    def post_trip(body: dict = Body(...)):
+        return trips.create_packing_list(
+            destination=body.get("destination", ""),
+            start_date=body.get("start_date"),
+            days=body.get("days", 3),
+            occasions=body.get("occasions", ""),
+            luggage=body.get("luggage", "carry-on"),
+            constraints=body.get("constraints", ""),
+            name=body.get("name", ""),
+        )
+
+    @app.get("/api/trips/{trip_id}")
+    def get_trip(trip_id: int):
+        return trips.get_packing_list(trip_id)
+
+    @app.patch("/api/trips/{trip_id}")
+    def patch_trip(trip_id: int, body: dict = Body(...)):
+        return trips.update_packing_list(trip_id, **body)
+
+    @app.delete("/api/trips/{trip_id}")
+    def remove_trip(trip_id: int):
+        return trips.delete_packing_list(trip_id)
 
     @app.get("/api/weather")
     def weather(date: str = None):

@@ -34,7 +34,8 @@ def fake_llm():
     async def chat(req: Request):
         body = await req.json()
         seen.append(body)
-        if body.get("response_format", {}).get("json_schema", {}).get("name") == "outfits":
+        schema_name = body.get("response_format", {}).get("json_schema", {}).get("name")
+        if schema_name == "outfits":
             import json as _j
             prompt = body["messages"][0]["content"]
             cards = _j.loads(prompt.split("CANDIDATES_JSON=")[1].splitlines()[0])
@@ -43,6 +44,20 @@ def fake_llm():
             outfits = [{"name": "LLM look", "item_ids": good, "rationale": "Fake stylist says so."},
                        {"name": "Bogus", "item_ids": [999999, good[0]], "rationale": "invalid on purpose"}]
             return {"choices": [{"message": {"content": _j.dumps({"outfits": outfits})}}]}
+        if schema_name == "capsule":
+            import json as _j
+            prompt = body["messages"][0]["content"]
+            cards = _j.loads(prompt.split("CANDIDATES_JSON=")[1].splitlines()[0])
+            tops = [c["id"] for c in cards if c["type"] in ("t-shirt", "shirt", "sweater", "hoodie")]
+            bots = [c["id"] for c in cards if c["type"] in ("pants", "jeans", "shorts", "skirt")]
+            shoes = [c["id"] for c in cards if c["type"] in ("shoes", "sneakers", "boots")]
+            layers = [c["id"] for c in cards if c["type"] in ("jacket", "blazer", "coat")]
+            d1 = tops[:1] + bots[:1] + shoes[:1] + layers[:1]
+            d2 = (tops[1:2] or tops[:1]) + bots[:1] + shoes[:1] + layers[:1]
+            cap = list(dict.fromkeys(d1 + d2))
+            plan = [{"day": 1, "occasion": "Work", "item_ids": d1, "note": "Day 1 capsule look."},
+                    {"day": 2, "occasion": "Dinner", "item_ids": d2, "note": "Day 2 capsule look."}]
+            return {"choices": [{"message": {"content": _j.dumps({"capsule_ids": cap, "daily_plan": plan, "tips": "Pack light!"})}}]}
         url = body["messages"][0]["content"][1]["image_url"]["url"]
         assert url.startswith("data:image/jpeg;base64,")
         content = ('{"name":"White long-sleeve cotton shirt","type":"shirt","colors":["white"],"pattern":"solid",'

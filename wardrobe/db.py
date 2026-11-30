@@ -48,6 +48,23 @@ CREATE TABLE IF NOT EXISTS outfits_log (
   pick_id INTEGER,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS packing_lists (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL DEFAULT '',
+  destination TEXT NOT NULL DEFAULT '',
+  start_date TEXT NOT NULL DEFAULT '',
+  end_date TEXT NOT NULL DEFAULT '',
+  days INTEGER NOT NULL DEFAULT 3,
+  luggage TEXT NOT NULL DEFAULT 'carry-on',
+  occasions TEXT NOT NULL DEFAULT '',
+  weather TEXT,
+  capsule_ids TEXT NOT NULL DEFAULT '[]',
+  checked_ids TEXT NOT NULL DEFAULT '[]',
+  extras TEXT NOT NULL DEFAULT '[]',
+  daily_plan TEXT NOT NULL DEFAULT '[]',
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 """
 
 ITEM_MIGRATIONS = {

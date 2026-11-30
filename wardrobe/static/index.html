@@ -126,6 +126,19 @@ details{margin-top:14px}summary{cursor:pointer;font-weight:600;color:var(--mut)}
 .mini span{display:block;font-size:11px;padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mini button{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;border:0;background:#0009;color:#fff;cursor:pointer;font-size:13px;line-height:1}
 
+/* insights & packing */
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:18px}
+@media(min-width:720px){.kpis{grid-template-columns:repeat(4,1fr)}}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;box-shadow:var(--shadow)}
+.kpi .v{font-size:26px;font-weight:700;letter-spacing:-.02em}.kpi .l{font-size:12.5px;color:var(--mut);margin-top:2px}
+.bar-r{display:grid;grid-template-columns:110px 1fr auto;align-items:center;gap:10px;margin:8px 0;font-size:13.5px}
+.bar-t{height:10px;background:var(--surface2);border-radius:999px;overflow:hidden}.bar-f{height:100%;background:var(--acc);border-radius:999px}
+.chkrow{display:flex;align-items:center;gap:12px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:var(--surface);cursor:pointer}
+.chkrow input[type="checkbox"]{width:20px;height:20px;flex:none;accent-color:var(--acc);cursor:pointer}
+.chkrow.done{opacity:.58}.chkrow.done .nm{text-decoration:line-through}
+.chkrow img{width:46px;height:46px;object-fit:contain;background:#f4f4f2;border-radius:8px;flex:none}
+.prog{height:8px;background:var(--surface2);border-radius:999px;overflow:hidden;margin:8px 0 14px}.prog>div{height:100%;background:var(--acc);transition:width .2s}
+
 /* toast */
 #toasts{position:fixed;left:0;right:0;bottom:calc(88px + env(safe-area-inset-bottom));z-index:50;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
 @media(min-width:720px){#toasts{bottom:24px}}
@@ -147,6 +160,7 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const IC={
  closet:'<svg viewBox="0 0 24 24"><path d="M12 6a2 2 0 1 1 2 2v1.5l8 5.3c.9.6.5 2.2-.7 2.2H2.7c-1.2 0-1.6-1.6-.7-2.2l8-5.3V8"/></svg>',
  picks:'<svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>',
+ insights:'<svg viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>',
  add:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
  settings:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
  search:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
@@ -156,11 +170,12 @@ const IC={
  info:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>',
 };
 const TYPES=["t-shirt","shirt","sweater","hoodie","jacket","blazer","coat","pants","jeans","shorts","skirt","dress","suit","shoes","sneakers","boots","belt","hat","scarf","socks","bag","tie","watch","accessory","other"];
-const TABS=[['closet','Closet'],['picks','Outfits'],['add','Add item'],['settings','Settings']];
+const TABS=[['closet','Closet'],['picks','Outfits'],['insights','Insights'],['add','Add item'],['settings','Settings']];
 const api=async(p,o={})=>{const r=await fetch('/api'+p,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);return j};
 const json=(m,b)=>({method:m,headers:{'content-type':'application/json'},body:JSON.stringify(b)});
 function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;$('#toasts').appendChild(e);setTimeout(()=>e.remove(),2400)}
 const dot=c=>`<span class="dot" style="background:${CSS.supports('color',c)?esc(c):'#bbb'}" title="${esc(c)}"></span>`;
+const money=v=>v!=null&&v!==''?'$'+Number(v).toFixed(2):'—';
 
 let tab='closet', F={type:'',favorite:'',q:'',status:'',season:''};
 function drawTabs(){
@@ -168,7 +183,11 @@ function drawTabs(){
   $('#tabs').innerHTML=h;$('#nav').innerHTML=h;
   $$('.tab').forEach(b=>b.onclick=()=>go(b.dataset.t));
 }
-function go(t){tab=t;history.replaceState(null,'',t=='closet'?location.pathname:'#'+t);drawTabs();window.scrollTo(0,0);({closet:viewCloset,picks:viewPicks,add:viewAdd,settings:viewSettings})[t]()}
+function go(t){
+  if(t=='packing'){P.sub='packing';t='picks'}
+  tab=t;history.replaceState(null,'',t=='closet'?location.pathname:'#'+(t=='picks'&&P.sub=='packing'?'packing':t));
+  drawTabs();window.scrollTo(0,0);({closet:viewCloset,picks:viewPicks,insights:viewInsights,add:viewAdd,settings:viewSettings})[t]();
+}
 
 /* ---------- closet ---------- */
 async function viewCloset(){
@@ -227,8 +246,10 @@ const formVals=()=>{const g=k=>$('#f_'+k).value;return {name:g('name'),type:g('t
 
 async function openItem(id){
   const i=await api('/items/'+id), d=document.createElement('div');d.className='modal';
+  const cpwTxt=i.price&&i.wear_count?` · $${(i.price/i.wear_count).toFixed(2)}/wear`:(i.price?` · $${Number(i.price).toFixed(2)} (unworn)`:'');
+  const wearLine=(i.wear_count?`Worn ${i.wear_count}× · last ${esc(i.last_worn)}`:'Not worn yet')+cpwTxt;
   d.innerHTML=`<div class="sheet"><div class="sh-head"><div><h3>${i.status=='draft'?'Review item':esc(i.name||i.type)}</h3>
-     ${i.wear_count?`<span class="mut" style="font-size:13px">Worn ${i.wear_count}× · last ${esc(i.last_worn)}</span>`:''}</div><button class="x" id="close">${IC.x}</button></div>
+     <span class="mut" style="font-size:13px">${wearLine}</span></div><button class="x" id="close">${IC.x}</button></div>
    <div class="cols"><div><img class="pre" src="${i.image_url}">
      <div class="actions"><button class="btn sec sm" id="recrop">Re-crop &amp; analyze</button><button class="btn sec sm" id="orig">Original photo</button>
      ${i.retailer_url?`<a class="btn sec sm" href="${esc(i.retailer_url)}" target="_blank" rel="noopener" style="text-decoration:none">Listing ↗</a>`:''}</div></div>
@@ -261,16 +282,18 @@ const SLOTS={
 
 async function viewPicks(){
   P.date=P.date||todayISO();B.date=B.date||todayISO();
-  const hist=await api('/outfits?limit=100').catch(()=>[]);
+  const [hist, tripList]=await Promise.all([api('/outfits?limit=100').catch(()=>[]), api('/trips?limit=20').catch(()=>[])]);
   $('#main').innerHTML=`<div class="hero"><h2>Outfits</h2>
     <div class="seg" style="margin:0">
       <button data-s="suggest" class="${P.sub=='suggest'?'on':''}">✨ Suggestions</button>
       <button data-s="build" class="${P.sub=='build'?'on':''}">🧩 Builder${B.ids.length?` (${B.ids.length})`:''}</button>
       <button data-s="history" class="${P.sub=='history'?'on':''}">📅 Past Outfits${hist.length?` (${hist.length})`:''}</button>
+      <button data-s="packing" class="${P.sub=='packing'?'on':''}">🧳 Packing${tripList.length?` (${tripList.length})`:''}</button>
     </div></div><div id="p_body"></div>`;
-  $$('.seg button').forEach(b=>b.onclick=()=>{P.sub=b.dataset.s;viewPicks()});
+  $$('.seg button').forEach(b=>b.onclick=()=>{P.sub=b.dataset.s;history.replaceState(null,'','#'+(P.sub=='packing'?'packing':'picks'));viewPicks()});
   if(P.sub=='suggest') viewSuggest();
   else if(P.sub=='build') viewBuilder();
+  else if(P.sub=='packing') viewPacking(tripList);
   else viewHistory(hist);
 }
 
@@ -416,6 +439,201 @@ function viewHistory(initial){
   };
   drawList(initial);
   $('#h_q').oninput=e=>{q=e.target.value;clearTimeout(viewHistory.t);viewHistory.t=setTimeout(async()=>drawList(await api('/outfits?'+new URLSearchParams(q?{q}:{}))),200)};
+}
+
+/* ---------- travel packing / capsule generator ---------- */
+const TR={activeId:null,dest:'',start:'',days:4,luggage:'carry-on',occ:'2 casual days, 1 work day, 1 nice dinner',con:''};
+function viewPacking(list){
+  TR.start=TR.start||todayISO();
+  if(TR.activeId && !list.some(t=>t.id===TR.activeId)) TR.activeId=null;
+  const cur=TR.activeId?list.find(t=>t.id===TR.activeId):list[0];
+  $('#p_body').innerHTML=`<div class="narrow">
+    <details class="card-p" style="margin-bottom:16px" ${list.length?'':'open'}>
+      <summary style="color:var(--ink);font-size:16px">🧳 Generate a new Travel Capsule</summary>
+      <p class="mut" style="margin:6px 0 4px">Checks destination weather and selects a compact capsule of versatile anchors + day-by-day outfits.</p>
+      <div class="grid2">
+        <div><label>Destination (for forecast)</label><input id="tr_dest" value="${esc(TR.dest)}" placeholder="Chicago, Tokyo, Austin…"></div>
+        <div><label>Luggage style</label><select id="tr_lug"><option value="carry-on" ${TR.luggage=='carry-on'?'selected':''}>Carry-on (max reuse)</option><option value="checked" ${TR.luggage=='checked'?'selected':''}>Checked bag (more variety)</option></select></div>
+      </div>
+      <div class="grid2">
+        <div><label>Start date</label><input id="tr_start" type="date" value="${esc(TR.start)}"></div>
+        <div><label>Trip length (days)</label><input id="tr_days" type="number" min="1" max="14" value="${TR.days}"></div>
+      </div>
+      <label>Activities / Occasions</label><input id="tr_occ" value="${esc(TR.occ)}" placeholder="2 work days, 1 nice dinner, 1 casual travel day">
+      <label>Constraints (optional)</label><input id="tr_con" value="${esc(TR.con)}" placeholder="no jeans, comfortable walking shoes">
+      <div class="actions"><button class="btn" id="tr_go">Build Capsule Packing List</button></div>
+      <div id="tr_st"></div>
+    </details>
+    ${list.length>1?`<div class="chips">${list.map(t=>`<button class="chip ${cur&&t.id===cur.id?'on':''}" data-tid="${t.id}">${esc(t.name)}</button>`).join('')}</div>`:''}
+    <div id="tr_view"></div></div>`;
+
+  $$('[data-tid]').forEach(b=>b.onclick=()=>{TR.activeId=+b.dataset.tid;viewPacking(list)});
+  $('#tr_go').onclick=async()=>{
+    TR.dest=$('#tr_dest').value;TR.luggage=$('#tr_lug').value;TR.start=$('#tr_start').value;
+    TR.days=+$('#tr_days').value||3;TR.occ=$('#tr_occ').value;TR.con=$('#tr_con').value;
+    $('#tr_go').disabled=true;
+    $('#tr_st').innerHTML='<div class="msg"><div class="spin"></div><div><b>Building travel capsule…</b><br><span class="mut">Fetching destination forecast and coordinating outfits.</span></div></div>';
+    try{const created=await api('/trips',json('POST',{destination:TR.dest,start_date:TR.start,days:TR.days,luggage:TR.luggage,occasions:TR.occ,constraints:TR.con}));
+      TR.activeId=created.id;toast('Capsule packing list ready!');viewPicks()}
+    catch(e){$('#tr_st').innerHTML=`<div class="msg err">${IC.info}<div>${esc(e.message)}</div></div>`;$('#tr_go').disabled=false}
+  };
+  if(cur) renderTrip(cur);
+}
+
+function renderTrip(t){
+  const totalPack=t.capsule_items.length+t.extras.length;
+  const donePack=t.capsule_items.filter(i=>t.checked_ids.includes(i.id)).length+t.extras.filter(e=>e.checked).length;
+  const pct=totalPack?Math.round(donePack/totalPack*100):0;
+  $('#tr_view').innerHTML=`<div class="card-p">
+    <div class="sec-t" style="justify-content:space-between;flex-wrap:wrap">
+      <div><h3>${esc(t.name)}</h3>
+        <span class="mut" style="font-size:13px">${esc(t.start_date)} → ${esc(t.end_date)} · ${t.days} day${t.days>1?'s':''} · ${esc(t.luggage)}</span></div>
+      <button class="btn danger sm" id="tr_del">Delete trip</button>
+    </div>
+    ${t.weather?`<div class="msg ok">${IC.info}<div><b>Forecast:</b> ${esc(t.weather.text)}</div></div>`:''}
+    ${t.notes?`<p class="mut" style="margin:6px 0 10px;font-size:13.5px">${esc(t.notes)}</p>`:''}
+    <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-top:8px">
+      <span>Packed ${donePack} / ${totalPack} (${pct}%)</span>
+      <span>${t.capsule_items.length} closet pieces → ${t.daily_plan.length} outfits</span>
+    </div>
+    <div class="prog"><div style="width:${pct}%"></div></div>
+
+    <label>Closet Capsule (${t.capsule_items.length} pieces)</label>
+    <div id="tr_items">${t.capsule_items.map(i=>{const ck=t.checked_ids.includes(i.id);return `<label class="chkrow ${ck?'done':''}" style="text-transform:none;letter-spacing:0;color:inherit;font-weight:400">
+      <input type="checkbox" data-ci="${i.id}" ${ck?'checked':''}>
+      <img src="${i.image_url}" alt="">
+      <div style="flex:1;min-width:0"><div class="nm" style="font-weight:600">${esc(i.name||i.type)}</div>
+        <div class="mut" style="font-size:12.5px">${esc(i.type)}${i.size?' · '+esc(i.size):''} · ${esc(i.colors.join(', '))}</div></div>
+      <button class="btn sec sm" type="button" data-open="${i.id}">View</button>
+    </label>`}).join('')}</div>
+
+    <label style="margin-top:16px">Travel Essentials</label>
+    <div id="tr_ex">${t.extras.map((e,idx)=>`<label class="chkrow ${e.checked?'done':''}" style="text-transform:none;letter-spacing:0;color:inherit;font-weight:400">
+      <input type="checkbox" data-ex="${idx}" ${e.checked?'checked':''}>
+      <div class="nm" style="flex:1;font-weight:500">${esc(e.label)}</div>
+    </label>`).join('')}</div>
+    <div class="modelrow" style="margin-top:8px"><input id="tr_new_ex" placeholder="Add custom item (passport, steamer, belt…)"><button class="btn sec sm" id="tr_add_ex" type="button">+ Add</button></div>
+
+    <label style="margin-top:20px">Day-by-Day Outfit Plan</label>
+    ${t.daily_plan.map(d=>`<div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px;background:var(--bg)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <b>Day ${d.day} · ${esc(d.occasion||'Outfit')}</b>
+        <button class="btn sec sm" data-wear-day="${d.day}">Log as worn</button>
+      </div>
+      <div class="tray" style="margin-top:6px">${(d.items||[]).map(i=>`<div class="mini" data-open="${i.id}" style="cursor:pointer"><img src="${i.image_url}" alt=""><span>${esc(i.name||i.type)}</span></div>`).join('')}</div>
+      ${d.note?`<div class="mut" style="font-size:13px">${esc(d.note)}</div>`:''}
+    </div>`).join('')}
+  </div>`;
+
+  $$('[data-open]',$('#tr_view')).forEach(b=>b.onclick=e=>{e.preventDefault();openItem(+b.dataset.open)});
+  $$('[data-ci]',$('#tr_view')).forEach(cb=>cb.onchange=async()=>{
+    const id=+cb.dataset.ci;
+    const next=cb.checked?[...new Set([...t.checked_ids,id])]:t.checked_ids.filter(x=>x!==id);
+    renderTrip(await api('/trips/'+t.id,json('PATCH',{checked_ids:next})));
+  });
+  $$('[data-ex]',$('#tr_view')).forEach(cb=>cb.onchange=async()=>{
+    const next=t.extras.map((e,k)=>k===+cb.dataset.ex?{...e,checked:cb.checked}:e);
+    renderTrip(await api('/trips/'+t.id,json('PATCH',{extras:next})));
+  });
+  $('#tr_add_ex').onclick=async()=>{
+    const v=$('#tr_new_ex').value.trim();if(!v)return;
+    renderTrip(await api('/trips/'+t.id,json('PATCH',{extras:[...t.extras,{label:v,checked:false}]})));
+  };
+  $$('[data-wear-day]',$('#tr_view')).forEach(b=>b.onclick=async()=>{
+    const d=t.daily_plan.find(x=>x.day===+b.dataset.wearDay);if(!d||!d.item_ids.length)return;
+    await api('/outfits',json('POST',{item_ids:d.item_ids,worn_date:todayISO(),occasion:d.occasion,name:`${t.name} · Day ${d.day}`,notes:d.note}));
+    toast(`Logged Day ${d.day} to Past Outfits!`);
+  });
+  $('#tr_del').onclick=async()=>{
+    if(!confirm('Delete this packing list?'))return;
+    await api('/trips/'+t.id,{method:'DELETE'});TR.activeId=null;toast('Packing list deleted');viewPicks();
+  };
+}
+
+/* ---------- insights (cost-per-wear & neglected items) ---------- */
+let IN_DAYS=60, IN_MODE='days';
+async function viewInsights(){
+  const m=$('#main');
+  m.innerHTML=`<div class="hero"><h2>Closet Insights</h2></div><div class="grid">${'<div class="skel"></div>'.repeat(4)}</div>`;
+  const a=await api('/analytics?neglected_days='+IN_DAYS);
+  const k=a.kpis;
+  const negList=IN_MODE=='unworn'?a.neglected.filter(i=>i.wear_count===0):a.neglected;
+  const maxType=Math.max(1,...a.by_type.map(x=>x.count));
+  const maxBrand=Math.max(1,...a.by_brand.map(x=>x.count));
+
+  const miniRow=(i,right)=>`<div class="chkrow" data-open="${i.id}" style="margin-bottom:8px">
+    <img src="${i.image_url}" alt="">
+    <div style="flex:1;min-width:0"><div class="nm" style="font-weight:600">${esc(i.name||i.type)}</div>
+      <div class="mut" style="font-size:12.5px">${esc(i.type)}${i.retailer_name?' · '+esc(i.retailer_name):''} · worn ${i.wear_count}×</div></div>
+    <div style="text-align:right;font-weight:700;font-size:14px">${right}</div></div>`;
+
+  m.innerHTML=`<div class="hero"><h2>Closet Insights</h2>
+    <span class="mut" style="font-size:13.5px">${k.outfits_logged} outfits logged · ${k.priced_items}/${k.total_active} items priced</span></div>
+    <div class="kpis">
+      <div class="kpi"><div class="v">${money(k.total_value)}</div><div class="l">Closet value (${k.priced_items} priced)</div></div>
+      <div class="kpi"><div class="v">${k.avg_cpw!=null?money(k.avg_cpw):'—'}</div><div class="l">Avg cost per wear</div></div>
+      <div class="kpi"><div class="v">${k.utilization_pct}%</div><div class="l">Closet worn (${k.worn_items}/${k.total_active})</div></div>
+      <div class="kpi"><div class="v">${negList.length}</div><div class="l">Neglected items</div></div>
+    </div>
+
+    <div class="grid2" style="align-items:start;margin-bottom:16px">
+      <div class="card-p"><div class="sec-t"><h3>🏆 Best Cost-Per-Wear</h3></div>
+        ${a.best_value.length?a.best_value.map(i=>miniRow(i,`<span style="color:var(--acc)">${money(i.cpw)}/wear</span><div class="mut" style="font-size:11.5px;font-weight:400">${money(i.price)}</div>`)).join('')
+          :'<p class="mut">Add item prices and log outfits to unlock Cost-Per-Wear leaders.</p>'}
+      </div>
+      <div class="card-p"><div class="sec-t"><h3>🔥 Most Worn MVPs</h3></div>
+        ${a.most_worn.length?a.most_worn.map(i=>miniRow(i,`${i.wear_count}×<div class="mut" style="font-size:11.5px;font-weight:400">${i.cpw!=null?money(i.cpw)+'/w':esc(i.last_worn)}</div>`)).join('')
+          :'<p class="mut">No outfits logged yet — log what you wear in Outfits!</p>'}
+      </div>
+    </div>
+
+    ${a.highest_cpw.length?`<div class="card-p" style="margin-bottom:16px"><div class="sec-t"><h3>💎 Highest Cost-Per-Wear (Wear More to Pay Off)</h3></div>
+      <div class="grid2">${a.highest_cpw.slice(0,6).map(i=>miniRow(i,`${i.cpw!=null?money(i.cpw)+'/wear':'Unworn'}<div class="mut" style="font-size:11.5px;font-weight:400">Paid ${money(i.price)}</div>`)).join('')}</div></div>`:''}
+
+    <div class="card-p" style="margin-bottom:16px">
+      <div class="sec-t" style="justify-content:space-between;flex-wrap:wrap">
+        <div><h3>🧹 Neglected Items — Wear or Archive</h3>
+          <span class="mut" style="font-size:13px">Active pieces you haven't reached for recently.</span></div>
+        <div class="seg" style="margin:0">
+          ${[[30,'30d+'],[60,'60d+'],[90,'90d+']].map(([d,lbl])=>`<button data-nd="${d}" class="${IN_MODE=='days'&&IN_DAYS===d?'on':''}">${lbl}</button>`).join('')}
+          <button data-nw="1" class="${IN_MODE=='unworn'?'on':''}">Never worn (${k.unworn_items})</button>
+        </div>
+      </div>
+      ${negList.length?`<div class="grid" style="margin-top:12px">${negList.slice(0,16).map(i=>`<div class="item" data-id="${i.id}">
+        <div class="ph"><img loading="lazy" src="${i.image_url}" alt=""></div>
+        <span class="badge">${i.wear_count===0?'Never worn':i.days_since_worn+'d ago'}</span>
+        <div class="meta"><div class="nm">${esc(i.name||i.type)}</div>
+          <div class="sub"><span>${esc(i.type)}${i.price!=null?' · '+money(i.price):''}</span></div>
+          <div style="display:flex;gap:6px;margin-top:8px">
+            <button class="btn sec sm" style="flex:1;padding:5px 8px;font-size:12px" data-style="${i.id}">🧩 Style</button>
+            <button class="btn danger sm" style="padding:5px 8px;font-size:12px" data-retire="${i.id}">Archive</button>
+          </div></div></div>`).join('')}</div>`
+        :'<p class="mut" style="margin-top:12px">🎉 Every active item has been worn recently!</p>'}
+    </div>
+
+    <div class="grid2" style="align-items:start">
+      <div class="card-p"><div class="sec-t"><h3>By Category</h3></div>
+        ${a.by_type.map(t=>`<div class="bar-r"><span style="text-transform:capitalize">${esc(t.type)}</span>
+          <div class="bar-t"><div class="bar-f" style="width:${Math.round(t.count/maxType*100)}%"></div></div>
+          <span class="mut">${t.count} · ${t.wears}w${t.value?' · $'+Math.round(t.value):''}</span></div>`).join('')||'<p class="mut">No items</p>'}
+      </div>
+      <div class="card-p"><div class="sec-t"><h3>By Brand &amp; Palette</h3></div>
+        ${a.by_brand.map(b=>`<div class="bar-r"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b.brand)}</span>
+          <div class="bar-t"><div class="bar-f" style="width:${Math.round(b.count/maxBrand*100)}%"></div></div>
+          <span class="mut">${b.count}${b.value?' · $'+Math.round(b.value):''}</span></div>`).join('')}
+        ${a.by_color.length?`<label style="margin-top:14px">Top Colors</label><div class="chips" style="margin:0;padding-left:0">${a.by_color.map(c=>`<span class="chip" style="cursor:default;display:inline-flex;align-items:center;gap:6px">${dot(c.color)}${esc(c.color)} (${c.count})</span>`).join('')}</div>`:''}
+      </div>
+    </div>`;
+
+  $$('[data-open]',m).forEach(el=>el.onclick=()=>openItem(+el.dataset.open));
+  $$('.item[data-id]',m).forEach(c=>c.onclick=e=>{if(e.target.closest('button'))return;openItem(+c.dataset.id)});
+  $$('[data-nd]',m).forEach(b=>b.onclick=()=>{IN_MODE='days';IN_DAYS=+b.dataset.nd;viewInsights()});
+  $$('[data-nw]',m).forEach(b=>b.onclick=()=>{IN_MODE='unworn';viewInsights()});
+  $$('[data-style]',m).forEach(b=>b.onclick=()=>{
+    const id=+b.dataset.style;if(!B.ids.includes(id))B.ids=[id];P.sub='build';go('picks');toast('Loaded into Outfit Builder!')});
+  $$('[data-retire]',m).forEach(b=>b.onclick=async()=>{
+    if(!confirm('Archive this neglected item?'))return;
+    await api('/items/'+b.dataset.retire,{method:'DELETE'});toast('Archived');viewInsights()});
 }
 
 /* ---------- add ---------- */
@@ -593,7 +811,7 @@ async function viewSettings(){
     catch(x){$('#bk_res').innerHTML=`<div class="msg err">${IC.info}<div>${esc(x.message)}</div></div>`}
   };
 }
-go(/^#(picks|add|settings)$/.test(location.hash)?location.hash.slice(1):'closet');
+go(/^#(picks|packing|insights|add|settings)$/.test(location.hash)?location.hash.slice(1):'closet');
 window.addEventListener('offline',()=>toast('You are offline'));window.addEventListener('online',()=>toast('Back online'));
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js');
 </script>
