@@ -54,6 +54,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--acc);box-shadow:0 0 0
 label{display:block;font-size:12px;font-weight:600;color:var(--mut);margin:12px 0 5px;text-transform:uppercase;letter-spacing:.04em}
 .card-p{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;box-shadow:var(--shadow)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.grid2>*,.grid3>*,.split2>*{min-width:0}
+.split2{display:grid;grid-template-columns:1fr;gap:14px}@media(min-width:720px){.split2{grid-template-columns:1fr 1fr}}
 .mut{color:var(--mut)}.hide{display:none!important}
 .msg{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;font-size:14px;margin:12px 0;background:var(--surface2)}
 .msg.warn{background:var(--warn-bg);color:var(--warn)}.msg.err{background:var(--err-bg);color:var(--err)}.msg.ok{background:var(--ok-bg)}
@@ -576,7 +578,7 @@ async function viewInsights(){
       <div class="kpi"><div class="v">${negList.length}</div><div class="l">Neglected items</div></div>
     </div>
 
-    <div class="grid2" style="align-items:start;margin-bottom:16px">
+    <div class="split2" style="align-items:start;margin-bottom:16px">
       <div class="card-p"><div class="sec-t"><h3>🏆 Best Cost-Per-Wear</h3></div>
         ${a.best_value.length?a.best_value.map(i=>miniRow(i,`<span style="color:var(--acc)">${money(i.cpw)}/wear</span><div class="mut" style="font-size:11.5px;font-weight:400">${money(i.price)}</div>`)).join('')
           :'<p class="mut">Add item prices and log outfits to unlock Cost-Per-Wear leaders.</p>'}
@@ -588,7 +590,7 @@ async function viewInsights(){
     </div>
 
     ${a.highest_cpw.length?`<div class="card-p" style="margin-bottom:16px"><div class="sec-t"><h3>💎 Highest Cost-Per-Wear (Wear More to Pay Off)</h3></div>
-      <div class="grid2">${a.highest_cpw.slice(0,6).map(i=>miniRow(i,`${i.cpw!=null?money(i.cpw)+'/wear':'Unworn'}<div class="mut" style="font-size:11.5px;font-weight:400">Paid ${money(i.price)}</div>`)).join('')}</div></div>`:''}
+      <div class="split2">${a.highest_cpw.slice(0,6).map(i=>miniRow(i,`${i.cpw!=null?money(i.cpw)+'/wear':'Unworn'}<div class="mut" style="font-size:11.5px;font-weight:400">Paid ${money(i.price)}</div>`)).join('')}</div></div>`:''}
 
     <div class="card-p" style="margin-bottom:16px">
       <div class="sec-t" style="justify-content:space-between;flex-wrap:wrap">
@@ -611,17 +613,17 @@ async function viewInsights(){
         :'<p class="mut" style="margin-top:12px">🎉 Every active item has been worn recently!</p>'}
     </div>
 
-    <div class="grid2" style="align-items:start">
+    <div class="split2" style="align-items:start">
       <div class="card-p"><div class="sec-t"><h3>By Category</h3></div>
-        ${a.by_type.map(t=>`<div class="bar-r"><span style="text-transform:capitalize">${esc(t.type)}</span>
+        ${a.by_type.map(t=>`<div class="bar-r"><span style="text-transform:capitalize;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.type)}</span>
           <div class="bar-t"><div class="bar-f" style="width:${Math.round(t.count/maxType*100)}%"></div></div>
-          <span class="mut">${t.count} · ${t.wears}w${t.value?' · $'+Math.round(t.value):''}</span></div>`).join('')||'<p class="mut">No items</p>'}
+          <span class="mut" style="white-space:nowrap">${t.count} · ${t.wears}w${t.value?' · $'+Math.round(t.value):''}</span></div>`).join('')||'<p class="mut">No items</p>'}
       </div>
       <div class="card-p"><div class="sec-t"><h3>By Brand &amp; Palette</h3></div>
         ${a.by_brand.map(b=>`<div class="bar-r"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b.brand)}</span>
           <div class="bar-t"><div class="bar-f" style="width:${Math.round(b.count/maxBrand*100)}%"></div></div>
-          <span class="mut">${b.count}${b.value?' · $'+Math.round(b.value):''}</span></div>`).join('')}
-        ${a.by_color.length?`<label style="margin-top:14px">Top Colors</label><div class="chips" style="margin:0;padding-left:0">${a.by_color.map(c=>`<span class="chip" style="cursor:default;display:inline-flex;align-items:center;gap:6px">${dot(c.color)}${esc(c.color)} (${c.count})</span>`).join('')}</div>`:''}
+          <span class="mut" style="white-space:nowrap">${b.count}${b.value?' · $'+Math.round(b.value):''}</span></div>`).join('')}
+        ${a.by_color.length?`<label style="margin-top:14px">Top Colors</label><div style="display:flex;flex-wrap:wrap;gap:8px">${a.by_color.map(c=>`<span class="chip" style="cursor:default;display:inline-flex;align-items:center;gap:6px">${dot(c.color)}${esc(c.color)} (${c.count})</span>`).join('')}</div>`:''}
       </div>
     </div>`;
 
