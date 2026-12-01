@@ -47,28 +47,68 @@ def clear_cache():
     _BYTES_CACHE.clear()
 
 
-def _http_get(url: str, timeout: float = 20.0, accept: str | None = None) -> httpx.Response:
-    """Standard HTTP GET with HTTP/2 support and polite Retry-After backoff on 429/503."""
+def _backoff(resp, attempt: int) -> float:
+    try:
+        return min(3.0, max(0.5, float(resp.headers.get("Retry-After", ""))))
+    except (ValueError, TypeError):
+        return 0.8 * (attempt + 1)
+
+
+def _get_curl_cffi(url: str, timeout: float, hdrs: dict):
+    """Chrome TLS/HTTP2 fingerprint impersonation; defeats bot walls that 429 plain Python clients."""
+    from curl_cffi import requests as creq  # optional dependency
+    last = None
+    for attempt in range(2):
+        r = creq.get(url, impersonate="chrome", timeout=timeout, headers=hdrs, allow_redirects=True)
+        last = r
+        if r.status_code not in (429, 502, 503, 504):
+            break
+        if attempt == 0:
+            time.sleep(_backoff(r, attempt))
+    return last
+
+
+def _get_httpx(url: str, timeout: float, hdrs: dict):
+    use_h2 = urlparse(url).scheme == "https"
+    with httpx.Client(http2=use_h2, follow_redirects=True, timeout=timeout, headers=hdrs) as client:
+        last = None
+        for attempt in range(2):
+            r = client.get(url)
+            last = r
+            if r.status_code not in (429, 502, 503, 504):
+                break
+            if attempt == 0:
+                time.sleep(_backoff(r, attempt))
+        return last
+
+
+def _http_get(url: str, timeout: float = 20.0, accept: str | None = None):
+    """GET via Chrome-impersonating transport first (curl_cffi), then plain httpx.
+    Returns the first non-error response, otherwise raises for the last error status."""
     hdrs = dict(HEADERS)
     if accept:
         hdrs["Accept"] = accept
-    use_h2 = urlparse(url).scheme == "https"
-    with httpx.Client(http2=use_h2, follow_redirects=True, timeout=timeout, headers=hdrs) as client:
-        last_resp = None
-        for attempt in range(3):
-            r = client.get(url)
-            last_resp = r
-            if r.status_code not in (429, 502, 503, 504) or attempt == 2:
-                r.raise_for_status()
-                return r
-            retry_hdr = r.headers.get("Retry-After", "")
-            try:
-                wait = min(6.0, max(1.0, float(retry_hdr)))
-            except ValueError:
-                wait = 1.5 * (attempt + 1)
-            time.sleep(wait)
+    transports = []
+    try:
+        import curl_cffi  # noqa: F401
+        transports.append(_get_curl_cffi)
+    except ImportError:
+        pass
+    transports.append(_get_httpx)
+
+    last_resp, last_exc = None, None
+    for fn in transports:
+        try:
+            r = fn(url, timeout, hdrs)
+        except Exception as e:  # noqa: BLE001 - network/TLS error; try next transport
+            last_exc = e
+            continue
+        if r.status_code < 400:
+            return r
+        last_resp = r
+    if last_resp is not None:
         last_resp.raise_for_status()
-        return last_resp
+    raise last_exc or RuntimeError("request failed")
 
 
 def fetch_bytes(url: str, timeout: float = 25.0) -> bytes:
