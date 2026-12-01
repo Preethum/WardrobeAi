@@ -1,94 +1,49 @@
-"""Closet analytics: Cost-Per-Wear (CPW), neglected items, utilization, and brand/category/color breakdowns."""
+"""Closet insights: inventory composition, spend/value, seasonal & formality balance,
+brand/category/color breakdowns, and wardrobe coverage gaps (no wear tracking)."""
 from collections import defaultdict
-from datetime import date as _date
 
 from . import catalog, db
 
-
-def _days_since(iso_day: str, today: _date) -> int | None:
-    if not iso_day:
-        return None
-    try:
-        return max(0, (today - _date.fromisoformat(iso_day[:10])).days)
-    except ValueError:
-        return None
-
-
-def enrich_cpw(item: dict, today: _date | None = None) -> dict:
-    today = today or _date.today()
-    price = item.get("price")
-    wears = item.get("wear_count") or 0
-    cpw = round(float(price) / wears, 2) if (price is not None and price > 0 and wears > 0) else None
-    d_since = _days_since(item.get("last_worn") or "", today)
-    d_owned = _days_since((item.get("purchased_on") or item.get("created_at") or "")[:10], today)
-    return {
-        **item,
-        "cpw": cpw,
-        "days_since_worn": d_since,
-        "days_owned": d_owned,
-    }
+FORMALITY_LABELS = {
+    1: "1 · Casual / Athletic",
+    2: "2 · Relaxed",
+    3: "3 · Smart Casual",
+    4: "4 · Business / Dressy",
+    5: "5 · Formal",
+}
+SEASONS_ORDER = ("spring", "summer", "fall", "winter")
 
 
-def compute_analytics(neglected_days: int = 60) -> dict:
-    neglected_days = max(1, min(int(neglected_days), 3650))
-    today = _date.today()
-    raw_items = catalog.list_items(status="active", limit=1000)
-    items = [enrich_cpw(i, today) for i in raw_items]
+def compute_analytics() -> dict:
+    items = catalog.list_items(status="active", limit=1000)
 
     with db.connect() as c:
-        outfits_logged = c.execute("SELECT COUNT(*) FROM outfits_log").fetchone()[0]
+        saved_outfits = c.execute("SELECT COUNT(*) FROM outfits_log").fetchone()[0]
 
     priced = [i for i in items if i["price"] is not None and i["price"] > 0]
-    worn = [i for i in items if i["wear_count"] > 0]
-    priced_worn = [i for i in priced if i["cpw"] is not None]
+    favorites_list = [i for i in items if i["favorite"]]
 
     total_value = round(sum(float(i["price"]) for i in priced), 2)
-    total_wears = sum(i["wear_count"] for i in items)
-    priced_wears = sum(i["wear_count"] for i in priced_worn)
-    priced_worn_spend = sum(float(i["price"]) for i in priced_worn)
-    avg_cpw = round(priced_worn_spend / priced_wears, 2) if priced_wears > 0 else None
-    utilization_pct = round(len(worn) / len(items) * 100, 1) if items else 0.0
-
-    # Leaderboards
-    best_value = sorted(priced_worn, key=lambda i: (i["cpw"], -i["wear_count"]))[:8]
-    most_worn = sorted(worn, key=lambda i: (-i["wear_count"], i["cpw"] if i["cpw"] is not None else 999999))[:8]
-    # Underused splurges: priced items sorted by effective cost per wear (unworn uses full price as effective CPW)
-    highest_cpw = sorted(
-        priced,
-        key=lambda i: (-(i["cpw"] if i["cpw"] is not None else float(i["price"]) * 1.5), i["wear_count"]),
-    )[:8]
-
-    # Neglected items: never worn OR last worn >= neglected_days ago
-    neglected = [
-        i for i in items
-        if i["wear_count"] == 0 or (i["days_since_worn"] is not None and i["days_since_worn"] >= neglected_days)
-    ]
-    # Sort neglected: unworn expensive/oldest first, then longest since worn
-    neglected.sort(key=lambda i: (
-        0 if i["wear_count"] == 0 else 1,
-        -(i["days_since_worn"] or 99999),
-        -(float(i["price"]) if i["price"] else 0),
-    ))
+    avg_price = round(total_value / len(priced), 2) if priced else None
+    top_priced = sorted(priced, key=lambda i: -float(i["price"]))[:8]
 
     # Category breakdown
-    by_type_map = defaultdict(lambda: {"type": "", "count": 0, "wears": 0, "value": 0.0})
+    by_type_map = defaultdict(lambda: {"type": "", "count": 0, "value": 0.0})
     for i in items:
         b = by_type_map[i["type"]]
         b["type"] = i["type"]
         b["count"] += 1
-        b["wears"] += i["wear_count"]
         if i["price"]:
             b["value"] = round(b["value"] + float(i["price"]), 2)
-    by_type = sorted(by_type_map.values(), key=lambda x: (-x["count"], -x["wears"]))
+    by_type = sorted(by_type_map.values(), key=lambda x: (-x["count"], -x["value"]))
 
     # Brand breakdown
-    by_brand_map = defaultdict(lambda: {"brand": "", "count": 0, "wears": 0, "value": 0.0})
+    by_brand_map = defaultdict(lambda: {"brand": "", "count": 0, "value": 0.0})
     for i in items:
         br = (i.get("retailer_name") or "").strip() or "Unbranded"
         b = by_brand_map[br]
         b["brand"] = br
         b["count"] += 1
-        b["wears"] += i["wear_count"]
         if i["price"]:
             b["value"] = round(b["value"] + float(i["price"]), 2)
     by_brand = sorted(by_brand_map.values(), key=lambda x: (-x["count"], -x["value"]))[:12]
@@ -100,27 +55,37 @@ def compute_analytics(neglected_days: int = 60) -> dict:
             by_color_map[col] += 1
     by_color = [{"color": k, "count": v} for k, v in sorted(by_color_map.items(), key=lambda kv: -kv[1])[:12]]
 
+    # Season coverage
+    season_counts = {s: 0 for s in SEASONS_ORDER}
+    for i in items:
+        for s in (i["seasons"] or []):
+            if s in season_counts:
+                season_counts[s] += 1
+    by_season = [{"season": s, "count": season_counts[s]} for s in SEASONS_ORDER]
+
+    # Formality spectrum (1..5)
+    form_counts = {f: 0 for f in range(1, 6)}
+    for i in items:
+        if i["formality"] in form_counts:
+            form_counts[i["formality"]] += 1
+    by_formality = [{"formality": f, "label": FORMALITY_LABELS[f], "count": form_counts[f]} for f in range(1, 6)]
+
     return {
         "kpis": {
             "total_active": len(items),
+            "favorites": len(favorites_list),
             "priced_items": len(priced),
             "total_value": total_value,
-            "outfits_logged": outfits_logged,
-            "total_item_wears": total_wears,
-            "worn_items": len(worn),
-            "unworn_items": len(items) - len(worn),
-            "utilization_pct": utilization_pct,
-            "avg_cpw": avg_cpw,
-            "neglected_days": neglected_days,
-            "neglected_count": len(neglected),
+            "avg_price": avg_price,
+            "saved_outfits": saved_outfits,
         },
-        "best_value": best_value,
-        "most_worn": most_worn,
-        "highest_cpw": highest_cpw,
-        "neglected": neglected,
+        "top_priced": top_priced,
+        "favorites_list": favorites_list[:8],
         "by_type": by_type,
         "by_brand": by_brand,
         "by_color": by_color,
+        "by_season": by_season,
+        "by_formality": by_formality,
         "gaps": catalog.closet_summary()["gaps"],
     }
 
@@ -129,8 +94,7 @@ def compact_item_stat(i: dict) -> dict:
     return {
         "id": i["id"], "name": i["name"], "type": i["type"], "colors": i["colors"],
         "retailer_name": i.get("retailer_name", ""), "price": i["price"],
-        "wear_count": i["wear_count"], "cpw": i["cpw"],
-        "last_worn": i["last_worn"], "days_since_worn": i["days_since_worn"],
+        "formality": i["formality"], "seasons": i["seasons"], "favorite": i["favorite"],
     }
 
 
@@ -138,11 +102,11 @@ def compact_analytics(a: dict) -> dict:
     """Compact JSON shape for MCP agents."""
     return {
         "kpis": a["kpis"],
-        "best_value": [compact_item_stat(i) for i in a["best_value"][:5]],
-        "most_worn": [compact_item_stat(i) for i in a["most_worn"][:5]],
-        "highest_cpw": [compact_item_stat(i) for i in a["highest_cpw"][:5]],
-        "neglected": [compact_item_stat(i) for i in a["neglected"][:15]],
+        "gaps": a["gaps"],
+        "by_season": a["by_season"],
+        "by_formality": a["by_formality"],
         "by_type": a["by_type"],
         "by_brand": a["by_brand"][:8],
-        "gaps": a["gaps"],
+        "by_color": a["by_color"],
+        "top_priced": [compact_item_stat(i) for i in a["top_priced"][:5]],
     }

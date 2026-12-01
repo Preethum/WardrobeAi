@@ -40,7 +40,7 @@ def wardrobe_list_items(type: str | None = None, color: str | None = None, seaso
 
 @mcp.tool()
 def wardrobe_get_item(id: int) -> dict:
-    """Full metadata for one item, including image URLs, original/crop filenames, retailer details, and wear count."""
+    """Full metadata for one item, including image URLs, original/crop filenames, and retailer details."""
     try:
         return catalog.get_item(id)
     except catalog.NotFound as e:
@@ -295,10 +295,10 @@ def wardrobe_delete_outfit(id: int, confirm: bool = False) -> dict:
 
 
 @mcp.tool()
-def wardrobe_analytics(neglected_days: int = 60) -> dict:
-    """Closet analytics: Cost-Per-Wear (CPW), total wardrobe value, utilization %, best-value & most-worn MVPs,
-    highest-CPW splurges, neglected items (unworn or not worn in >= neglected_days), and brand/type breakdowns."""
-    return analytics.compact_analytics(analytics.compute_analytics(neglected_days=neglected_days))
+def wardrobe_analytics() -> dict:
+    """Closet insights: item & favorite counts, total closet value, average item price, seasonal & formality balance,
+    category/brand/color breakdowns, top-priced items, and wardrobe coverage gaps."""
+    return analytics.compact_analytics(analytics.compute_analytics())
 
 
 @mcp.tool()

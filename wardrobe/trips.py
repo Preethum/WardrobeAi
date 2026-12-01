@@ -149,12 +149,12 @@ def _rules_capsule(pool: dict[int, dict], day_occs: list[str], weather: dict | N
 
     def neutrality(i: dict) -> tuple:
         c0 = (i["colors"] or [""])[0]
-        return (1 if c0 in picks.NEUTRALS else 0, 1 if i["favorite"] else 0, i.get("wear_count", 0))
+        return (1 if c0 in picks.NEUTRALS else 0, 1 if i["favorite"] else 0)
 
     shoes_all = sorted([i for i in items if i["type"] in picks.SHOES], key=neutrality, reverse=True)
     layers_all = sorted([i for i in items if i["type"] in picks.LAYERS], key=neutrality, reverse=True)
     bottoms_all = sorted([i for i in items if i["type"] in picks.BOTTOMS], key=neutrality, reverse=True)
-    tops_all = sorted([i for i in items if i["type"] in picks.TOPS], key=lambda i: (i["favorite"], i.get("wear_count", 0)), reverse=True)
+    tops_all = sorted([i for i in items if i["type"] in picks.TOPS], key=lambda i: (1 if i["favorite"] else 0), reverse=True)
     one_all = [i for i in items if i["type"] in picks.ONEPIECE]
     accs_all = [i for i in items if i["type"] in picks.ACCESSORIES]
 

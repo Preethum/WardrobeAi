@@ -1,6 +1,5 @@
 import asyncio
 import json
-from datetime import date, timedelta
 
 from wardrobe import db, mcp_server, trips
 
@@ -20,61 +19,52 @@ def _seed_closet():
         c.execute("DELETE FROM outfits_log")
         c.execute("DELETE FROM packing_lists")
         c.execute(
-            "INSERT INTO items(name,type,colors,formality,seasons,price,retailer_name,status) VALUES"
-            "('White Tee','t-shirt','[\"white\"]',2,'[\"spring\",\"summer\",\"fall\"]',25.0,'Uniqlo','active'),"
-            "('Navy Oxford','shirt','[\"navy\"]',3,'[\"spring\",\"fall\",\"winter\"]',90.0,'J.Crew','active'),"
-            "('Cashmere Coat','coat','[\"camel\"]',4,'[\"fall\",\"winter\"]',450.0,'J.Crew','active'),"
-            "('Dark Chinos','pants','[\"charcoal\"]',3,'[\"spring\",\"fall\",\"winter\"]',80.0,'Bonobos','active'),"
-            "('Leather Boots','boots','[\"brown\"]',3,'[\"fall\",\"winter\"]',220.0,'Thursday','active')"
+            "INSERT INTO items(name,type,colors,formality,seasons,price,retailer_name,favorite,status) VALUES"
+            "('White Tee','t-shirt','[\"white\"]',2,'[\"spring\",\"summer\",\"fall\"]',25.0,'Uniqlo',1,'active'),"
+            "('Navy Oxford','shirt','[\"navy\"]',3,'[\"spring\",\"fall\",\"winter\"]',90.0,'J.Crew',0,'active'),"
+            "('Cashmere Coat','coat','[\"camel\"]',4,'[\"fall\",\"winter\"]',450.0,'J.Crew',1,'active'),"
+            "('Dark Chinos','pants','[\"charcoal\"]',3,'[\"spring\",\"fall\",\"winter\"]',80.0,'Bonobos',0,'active'),"
+            "('Leather Boots','boots','[\"brown\"]',3,'[\"fall\",\"winter\"]',220.0,'Thursday',0,'active')"
         )
 
 
-def test_cost_per_wear_and_neglected_analytics(client):
+def test_closet_insights_without_wear_tracking(client):
     _seed_closet()
     items = {i["name"]: i["id"] for i in client.get("/api/items").json()}
-    today = date.today()
-    recent = (today - timedelta(days=3)).isoformat()
-    stale = (today - timedelta(days=95)).isoformat()
-
-    # Log White Tee + Dark Chinos + Leather Boots 5 times recently, Navy Oxford once 95 days ago, Cashmere Coat 0 times
-    for k in range(5):
-        client.post("/api/outfits", json={
-            "item_ids": [items["White Tee"], items["Dark Chinos"], items["Leather Boots"]],
-            "worn_date": recent, "occasion": f"Casual {k}",
-        })
     client.post("/api/outfits", json={
-        "item_ids": [items["Navy Oxford"], items["Dark Chinos"], items["Leather Boots"]],
-        "worn_date": stale, "occasion": "Old Office",
+        "item_ids": [items["White Tee"], items["Dark Chinos"], items["Leather Boots"]],
+        "occasion": "Casual",
     })
 
-    a = client.get("/api/analytics?neglected_days=60").json()
+    a = client.get("/api/analytics").json()
     k = a["kpis"]
     assert k["total_active"] == 5
+    assert k["favorites"] == 2
+    assert k["priced_items"] == 5
     assert k["total_value"] == 865.0
-    assert k["worn_items"] == 4 and k["unworn_items"] == 1
-    assert k["utilization_pct"] == 80.0
+    assert k["avg_price"] == 173.0
+    assert k["saved_outfits"] == 1
+    # Ensure wear-tracking fields are completely absent
+    assert "avg_cpw" not in k and "worn_items" not in k and "neglected" not in a
 
-    # White Tee ($25 / 5 wears = $5.00/wear) should top best_value!
-    assert a["best_value"][0]["name"] == "White Tee" and a["best_value"][0]["cpw"] == 5.0
-    # Dark Chinos & Leather Boots worn 6x top most_worn
-    assert a["most_worn"][0]["wear_count"] == 6
-    # Cashmere Coat ($450, 0 wears) should top highest_cpw AND neglected
-    assert a["highest_cpw"][0]["name"] == "Cashmere Coat"
-    neg_names = [i["name"] for i in a["neglected"]]
-    assert neg_names == ["Cashmere Coat", "Navy Oxford"]  # 0 wears + 95d stale >= 60d!
+    # Top-priced & favorites
+    assert a["top_priced"][0]["name"] == "Cashmere Coat"
+    assert len(a["favorites_list"]) == 2
 
-    # Raising neglected_days to 120 drops Navy Oxford (95d) leaving only unworn Cashmere Coat
-    a120 = client.get("/api/analytics?neglected_days=120").json()
-    assert [i["name"] for i in a120["neglected"]] == ["Cashmere Coat"]
+    # Seasonal & formality breakdowns
+    seasons = {s["season"]: s["count"] for s in a["by_season"]}
+    assert seasons["fall"] == 5 and seasons["winter"] == 4 and seasons["summer"] == 1
+    forms = {f["formality"]: f["count"] for f in a["by_formality"]}
+    assert forms[3] == 3 and forms[4] == 1 and forms[2] == 1
 
     # Brand breakdown tracks J.Crew = 2 items ($540)
     jcrew = next(b for b in a["by_brand"] if b["brand"] == "J.Crew")
     assert jcrew["count"] == 2 and jcrew["value"] == 540.0
 
     # MCP analytics tool
-    m = mcp_call("wardrobe_analytics", neglected_days=60)
-    assert m["kpis"]["total_value"] == 865.0
-    assert m["best_value"][0]["cpw"] == 5.0
+    m = mcp_call("wardrobe_analytics")
+    assert m["kpis"]["total_value"] == 865.0 and m["kpis"]["avg_price"] == 173.0
+    assert m["top_priced"][0]["name"] == "Cashmere Coat"
 
     with db.connect() as c:
         c.execute("DELETE FROM items"); c.execute("DELETE FROM outfits_log")
@@ -102,7 +92,6 @@ def test_travel_packing_list_llm_rules_and_mcp(client, monkeypatch):
     t = r.json()
     assert t["days"] == 3 and len(t["daily_plan"]) == 3
     assert t["capsule_items"]
-    # Rainy forecast automatically adds Compact umbrella to essentials
     assert any("umbrella" in e["label"].lower() for e in t["extras"])
 
     # 2. Check off a garment and an essential via PATCH
@@ -120,7 +109,7 @@ def test_travel_packing_list_llm_rules_and_mcp(client, monkeypatch):
     }).json()
     assert len(r_rules["daily_plan"]) == 4 and len(r_rules["capsule_items"]) >= 3
 
-    # 4. MCP packing tools for Hermes (create, list, get, update, delete with confirm guard)
+    # 4. MCP packing tools for Hermes
     m_created = mcp_call("wardrobe_create_packing_list", destination="Chicago", days=2, occasions="work, dinner")
     assert m_created["days"] == 2 and m_created["capsule_count"] >= 2
     assert len(mcp_call("wardrobe_list_packing_lists")) >= 3

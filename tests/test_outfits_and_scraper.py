@@ -170,9 +170,9 @@ def test_past_outfits_and_builder_end_to_end(client, monkeypatch):
     assert ob["occasion"] == "Office" and "Office" in ob["name"]
     assert len(ob["items"]) == 3 and ob["weather"]["summary"] == "clear"
 
-    # Wear count & last_worn updated on items!
+    # Item metadata stays pure (no wear_count tracking)
     refreshed = client.get(f"/api/items/{ids[0]}").json()
-    assert refreshed["wear_count"] == 1 and refreshed["last_worn"] == "2026-11-29"
+    assert "wear_count" not in refreshed and "last_worn" not in refreshed
 
     # 2. Edit & query past outfits
     patched = client.patch(f"/api/outfits/{ob['id']}", json={"name": "Friday Office Look"}).json()

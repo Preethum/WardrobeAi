@@ -120,17 +120,16 @@ def main():
         fb = c.post(f"/api/picks/{pk_j['id']}/feedback", json={"accepted": True, "outfit_index": 0}).json()
         assert fb["ok"] and fb.get("logged_outfit_ids")
 
-        print("[6/8] Validating Outfit Builder + Past Outfits + Cost-Per-Wear Analytics...")
+        print("[6/8] Validating Outfit Builder + Past Outfits + Closet Insights...")
         built = c.post("/api/outfits", json={
             "item_ids": created_ids[:3], "occasion": "Office", "name": "Validation Look", "notes": "Comfortable"
         })
         assert built.status_code == 200, built.text
         hist = c.get("/api/outfits").json()
         assert len(hist) >= 2
-        an = c.get("/api/analytics?neglected_days=60").json()
+        an = c.get("/api/analytics").json()
         assert an["kpis"]["total_value"] == 488.0
-        assert an["best_value"] and an["best_value"][0]["cpw"] is not None
-        print(f"  OK analytics: value=${an['kpis']['total_value']} · utilization={an['kpis']['utilization_pct']}% · best CPW=${an['best_value'][0]['cpw']}/wear · neglected={an['kpis']['neglected_count']}")
+        print(f"  OK insights: value=${an['kpis']['total_value']} · avg=${an['kpis']['avg_price']} · saved_outfits={an['kpis']['saved_outfits']}")
 
         print("[7/8] Validating Travel Packing List / Capsule Generator + Checkoffs...")
         tr = c.post("/api/trips", json={

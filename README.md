@@ -3,7 +3,7 @@
 Self-hosted, local-first personal closet platform:
 1. **Closet ingestion** — photograph clothing → local `rembg` background-removed product crop → local/hosted vision LLM extracts structured attributes → review & catalog.
 2. **Outfit picks, Builder & Travel Capsules** — Open-Meteo daily forecast + configurable temperature-to-season rules + occasion formality pre-filter → LLM stylist assembly + deterministic validator + rules fallback + 👍/👎 feedback learning, plus a visual **Outfit Builder**, **Past Outfits** log, and a **Travel Packing List / Capsule Generator** with destination weather and interactive checkoffs.
-3. **Cost-Per-Wear & Closet Insights** — tracks closet value, Cost-Per-Wear ($\text{price} / \text{wears}$), utilization %, most-worn MVPs, underused splurges, and **Neglected Items** (unworn or stale $\ge N$ days) with one-click Style or Archive actions.
+3. **Closet Insights** — tracks closet value, average item price, seasonal & formality balance, brand/category/color breakdowns, top investments, favorites, and wardrobe coverage gaps.
 4. **Dual fronts, one service layer** — phone-first installable PWA + REST API and an MCP server (`stdio` + streamable HTTP) over a single SQLite (WAL) database and photo directory.
 
 ## Run on Windows (dev / local)
@@ -45,7 +45,7 @@ Open the server URL on iOS Safari or Android Chrome → **Add to Home Screen**. 
   - `wardrobe_bulk_update_items` (batch-edit multiple items), `wardrobe_reprocess_item` (re-crop / re-analyze), `wardrobe_delete_item` (archive or `permanent=True` hard delete), `wardrobe_closet_summary`
   - `wardrobe_get_picks`, `wardrobe_pick_feedback` (`accepted: true` auto-logs to Past Outfits)
   - `wardrobe_log_outfit`, `wardrobe_update_outfit`, `wardrobe_list_outfits`, `wardrobe_delete_outfit`
-  - `wardrobe_analytics` (Cost-Per-Wear, neglected items, closet value & brand/type breakdowns)
+  - `wardrobe_analytics` (closet value, average price, seasonal & formality balance, brand/category/color breakdowns & coverage gaps)
   - `wardrobe_create_packing_list`, `wardrobe_list_packing_lists`, `wardrobe_get_packing_list`, `wardrobe_update_packing_list`, `wardrobe_delete_packing_list`
 - **Resources**: `wardrobe://item/{id}/crop` and `wardrobe://item/{id}/original` (garment JPEGs for vision-capable agents)
 

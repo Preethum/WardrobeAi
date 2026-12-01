@@ -23,20 +23,7 @@ class Invalid(Exception):
     pass
 
 
-def _wear_stats(c) -> dict[int, tuple[int, str]]:
-    """Map item_id -> (wear_count, last_worn_date) from outfits_log."""
-    counts: dict[int, int] = {}
-    last: dict[int, str] = {}
-    for r in c.execute("SELECT worn_date, item_ids FROM outfits_log"):
-        d = r["worn_date"] or ""
-        for iid in json.loads(r["item_ids"] or "[]"):
-            counts[iid] = counts.get(iid, 0) + 1
-            if d > last.get(iid, ""):
-                last[iid] = d
-    return {k: (counts[k], last.get(k, "")) for k in counts}
-
-
-def _row(r, stats: dict[int, tuple[int, str]] | None = None) -> dict:
+def _row(r) -> dict:
     d = dict(r)
     for f in JSON_FIELDS:
         d[f] = json.loads(d[f] or "[]")
@@ -46,15 +33,12 @@ def _row(r, stats: dict[int, tuple[int, str]] | None = None) -> dict:
     d.setdefault("purchased_on", "")
     d["image_url"] = f"{config.PUBLIC_URL}/photos/{d['crop_file'] or d['original_file']}" if (d["crop_file"] or d["original_file"]) else None
     d["original_url"] = f"{config.PUBLIC_URL}/photos/{d['original_file']}" if d["original_file"] else None
-    wc, lw = (stats or {}).get(d["id"], (0, ""))
-    d["wear_count"] = wc
-    d["last_worn"] = lw
     return d
 
 
 def card(d: dict) -> dict:
     """Compact form for agents."""
-    return {k: d[k] for k in ("id", "name", "type", "colors", "formality", "size", "retailer_name", "favorite", "status", "wear_count")}
+    return {k: d[k] for k in ("id", "name", "type", "colors", "formality", "size", "retailer_name", "favorite", "status")}
 
 
 def get_item(item_id: int) -> dict:
@@ -62,8 +46,7 @@ def get_item(item_id: int) -> dict:
         r = c.execute("SELECT * FROM items WHERE id=?", (item_id,)).fetchone()
         if not r:
             raise NotFound(f"item {item_id} not found")
-        stats = _wear_stats(c)
-    return _row(r, stats)
+    return _row(r)
 
 
 def list_items(type=None, color=None, season=None, favorite=None, q=None, status=None, limit=200) -> list[dict]:
@@ -88,8 +71,7 @@ def list_items(type=None, color=None, season=None, favorite=None, q=None, status
     sql = "SELECT * FROM items" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY id DESC LIMIT ?"
     with db.connect() as c:
         rows = c.execute(sql, (*args, max(1, min(int(limit), 1000)))).fetchall()
-        stats = _wear_stats(c)
-    return [_row(r, stats) for r in rows]
+    return [_row(r) for r in rows]
 
 
 def _clean(fields: dict) -> dict:

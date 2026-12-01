@@ -217,7 +217,7 @@ async function viewCloset(){
       <button class="heart ${i.favorite?'on':''}" data-fav="${i.id}" aria-label="Favorite">${IC.heart}</button>
       ${i.status=='draft'?'<span class="badge">Draft</span>':i.status=='sold'?'<span class="badge">Sold</span>':''}
       <div class="meta"><div class="nm">${esc(i.name||i.type)}</div>
-       <div class="sub">${i.colors.slice(0,3).map(dot).join('')}<span>${esc(i.type)}${i.size?' · '+esc(i.size):''}${i.wear_count?' · '+i.wear_count+'×':''}</span></div></div></div>`).join('')
+       <div class="sub">${i.colors.slice(0,3).map(dot).join('')}<span>${esc(i.type)}${i.size?' · '+esc(i.size):''}</span></div></div></div>`).join('')
       ||`<div class="empty" style="grid-column:1/-1">${IC.closet}<h3>Nothing here yet</h3><p>${base.length?'No items match these filters.':'Add your first piece to start your closet.'}</p>${base.length?'':'<button class="btn" onclick="go(\'add\')">Add item</button>'}</div>`;
     $$('.item').forEach(c=>c.onclick=e=>{if(e.target.closest('[data-fav]'))return;openItem(+c.dataset.id)});
     $$('[data-fav]').forEach(b=>b.onclick=async()=>{const on=!b.classList.contains('on');b.classList.toggle('on',on);await api('/items/'+b.dataset.fav,json('PATCH',{favorite:on}));load()});
@@ -248,10 +248,9 @@ const formVals=()=>{const g=k=>$('#f_'+k).value;return {name:g('name'),type:g('t
 
 async function openItem(id){
   const i=await api('/items/'+id), d=document.createElement('div');d.className='modal';
-  const cpwTxt=i.price&&i.wear_count?` · $${(i.price/i.wear_count).toFixed(2)}/wear`:(i.price?` · $${Number(i.price).toFixed(2)} (unworn)`:'');
-  const wearLine=(i.wear_count?`Worn ${i.wear_count}× · last ${esc(i.last_worn)}`:'Not worn yet')+cpwTxt;
+  const subParts=[i.retailer_name, i.size_fit, i.price!=null?'$'+Number(i.price).toFixed(2):''].filter(Boolean);
   d.innerHTML=`<div class="sheet"><div class="sh-head"><div><h3>${i.status=='draft'?'Review item':esc(i.name||i.type)}</h3>
-     <span class="mut" style="font-size:13px">${wearLine}</span></div><button class="x" id="close">${IC.x}</button></div>
+     ${subParts.length?`<span class="mut" style="font-size:13px">${esc(subParts.join(' · '))}</span>`:''}</div><button class="x" id="close">${IC.x}</button></div>
    <div class="cols"><div><img class="pre" src="${i.image_url}">
      <div class="actions">
        <button class="btn sec sm" id="recrop">Re-crop &amp; analyze</button>
@@ -338,7 +337,7 @@ function renderPicks(r){
        <div class="meta" style="padding:6px 8px"><div class="nm" style="font-size:12.5px">${esc(i.name||i.type)}</div></div></div>`).join('')}</div>
      <p style="margin:0 0 12px">${esc(o.rationale)}</p>
      <div class="actions" style="margin-top:0">
-       <button class="btn sm" data-fb="1">👍 Wear &amp; log</button>
+       <button class="btn sm" data-fb="1">👍 Save outfit</button>
        <button class="btn sec sm" data-edit="${o.index}">🧩 Edit in Builder</button>
        <button class="btn sec sm" data-fb="0">👎 Not for me</button>
      </div></div>`).join('');
@@ -349,7 +348,7 @@ function renderPicks(r){
     P.sub='build';viewPicks()});
   $$('#p_res [data-fb]').forEach(b=>b.onclick=async()=>{
     const card=b.closest('[data-i]');await api(`/picks/${r.id}/feedback`,json('POST',{accepted:b.dataset.fb=='1',outfit_index:+card.dataset.i}));
-    toast(b.dataset.fb=='1'?'Logged to Past Outfits!':'Got it, won\'t suggest that again');
+    toast(b.dataset.fb=='1'?'Saved to Past Outfits!':'Got it, won\'t suggest that again');
     if(b.dataset.fb=='0')card.remove();else viewPicks()});
 }
 
@@ -376,11 +375,11 @@ async function viewBuilder(){
       ${chosen.length?`<div class="tray">${chosen.map(i=>`<div class="mini"><img src="${i.image_url}" alt=""><span>${esc(i.name||i.type)}</span><button data-rm="${i.id}" title="Remove">×</button></div>`).join('')}</div>`
         :`<div class="msg" style="margin:10px 0">${IC.info}<div>Pick pieces from the grid below to mix &amp; match a past or planned outfit.</div></div>`}
       <div class="grid3">
-        <div><label>Date worn</label><input id="b_date" type="date" value="${esc(B.date||todayISO())}"></div>
+        <div><label>Date</label><input id="b_date" type="date" value="${esc(B.date||todayISO())}"></div>
         <div><label>Occasion</label><input id="b_occ" list="b_occs" value="${esc(B.occasion)}" placeholder="Work, Casual, Dinner…"><datalist id="b_occs">${occ.map(o=>`<option value="${o}">`).join('')}</datalist></div>
         <div><label>Outfit name (optional)</label><input id="b_name" value="${esc(B.name)}" placeholder="Auto-named if blank"></div>
       </div>
-      <label>Notes</label><input id="b_notes" value="${esc(B.notes)}" placeholder="How it felt, where you wore it…">
+      <label>Notes</label><input id="b_notes" value="${esc(B.notes)}" placeholder="Optional styling notes…">
       <div class="actions">
         <button class="btn" id="b_save" ${chosen.length?'':'disabled'}>Save to Past Outfits (${chosen.length})</button>
         <button class="btn sec" id="b_clear" ${chosen.length?'':'disabled'}>Clear</button>
@@ -427,19 +426,14 @@ function viewHistory(initial){
         <div class="meta" style="padding:6px 8px"><div class="nm" style="font-size:12px">${esc(i.name||i.type)}</div></div></div>`).join('')}</div>
       ${o.notes?`<p style="margin:0 0 12px" class="mut">${esc(o.notes)}</p>`:''}
       <div class="actions" style="margin-top:0">
-        <button class="btn sec sm" data-again="${o.id}">↻ Wear today</button>
         <button class="btn sec sm" data-remix="${o.id}">🧩 Remix in Builder</button>
         <button class="btn danger sm" data-del="${o.id}" style="flex:0">Delete</button>
       </div></div>`).join('')
-      ||`<div class="empty">${IC.closet}<h3>No past outfits yet</h3><p>Log outfits you wear via Suggestions ("👍 Wear &amp; log") or assemble one in the Outfit Builder.</p>
+      ||`<div class="empty">${IC.closet}<h3>No saved outfits yet</h3><p>Save outfits from Suggestions ("👍 Save outfit") or assemble one in the Outfit Builder.</p>
          <div style="display:flex;gap:10px;justify-content:center;margin-top:12px"><button class="btn" id="h_to_b">Open Builder</button><button class="btn sec" id="h_to_s">Get Suggestions</button></div></div>`;
     if($('#h_to_b'))$('#h_to_b').onclick=()=>{P.sub='build';viewPicks()};
     if($('#h_to_s'))$('#h_to_s').onclick=()=>{P.sub='suggest';viewPicks()};
     $$('#h_list .item').forEach(c=>c.onclick=()=>openItem(+c.dataset.id));
-    $$('[data-again]').forEach(b=>b.onclick=async()=>{
-      const o=list.find(x=>x.id===+b.dataset.again);if(!o)return;
-      await api('/outfits',json('POST',{item_ids:o.item_ids,worn_date:todayISO(),occasion:o.occasion,name:o.name,notes:o.notes}));
-      toast('Logged for today!');viewPicks()});
     $$('[data-remix]').forEach(b=>b.onclick=()=>{
       const o=list.find(x=>x.id===+b.dataset.remix);if(!o)return;
       B.ids=[...o.item_ids];B.name=o.name;B.occasion=o.occasion;B.notes=o.notes;B.date=todayISO();
@@ -529,7 +523,7 @@ function renderTrip(t){
     ${t.daily_plan.map(d=>`<div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px;background:var(--bg)">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <b>Day ${d.day} · ${esc(d.occasion||'Outfit')}</b>
-        <button class="btn sec sm" data-wear-day="${d.day}">Log as worn</button>
+        <button class="btn sec sm" data-save-day="${d.day}">Save outfit</button>
       </div>
       <div class="tray" style="margin-top:6px">${(d.items||[]).map(i=>`<div class="mini" data-open="${i.id}" style="cursor:pointer"><img src="${i.image_url}" alt=""><span>${esc(i.name||i.type)}</span></div>`).join('')}</div>
       ${d.note?`<div class="mut" style="font-size:13px">${esc(d.note)}</div>`:''}
@@ -550,10 +544,10 @@ function renderTrip(t){
     const v=$('#tr_new_ex').value.trim();if(!v)return;
     renderTrip(await api('/trips/'+t.id,json('PATCH',{extras:[...t.extras,{label:v,checked:false}]})));
   };
-  $$('[data-wear-day]',$('#tr_view')).forEach(b=>b.onclick=async()=>{
-    const d=t.daily_plan.find(x=>x.day===+b.dataset.wearDay);if(!d||!d.item_ids.length)return;
+  $$('[data-save-day]',$('#tr_view')).forEach(b=>b.onclick=async()=>{
+    const d=t.daily_plan.find(x=>x.day===+b.dataset.saveDay);if(!d||!d.item_ids.length)return;
     await api('/outfits',json('POST',{item_ids:d.item_ids,worn_date:todayISO(),occasion:d.occasion,name:`${t.name} · Day ${d.day}`,notes:d.note}));
-    toast(`Logged Day ${d.day} to Past Outfits!`);
+    toast(`Saved Day ${d.day} to Past Outfits!`);
   });
   $('#tr_del').onclick=async()=>{
     if(!confirm('Delete this packing list?'))return;
@@ -561,90 +555,71 @@ function renderTrip(t){
   };
 }
 
-/* ---------- insights (cost-per-wear & neglected items) ---------- */
-let IN_DAYS=60, IN_MODE='days';
+/* ---------- insights (inventory, value, seasonal & formality coverage) ---------- */
 async function viewInsights(){
   const m=$('#main');
   m.innerHTML=`<div class="hero"><h2>Closet Insights</h2></div><div class="grid">${'<div class="skel"></div>'.repeat(4)}</div>`;
-  const a=await api('/analytics?neglected_days='+IN_DAYS);
+  const a=await api('/analytics');
   const k=a.kpis;
-  const negList=IN_MODE=='unworn'?a.neglected.filter(i=>i.wear_count===0):a.neglected;
   const maxType=Math.max(1,...a.by_type.map(x=>x.count));
   const maxBrand=Math.max(1,...a.by_brand.map(x=>x.count));
+  const maxSeason=Math.max(1,...a.by_season.map(x=>x.count));
+  const maxForm=Math.max(1,...a.by_formality.map(x=>x.count));
 
   const miniRow=(i,right)=>`<div class="chkrow" data-open="${i.id}" style="margin-bottom:8px">
     <img src="${i.image_url}" alt="">
     <div style="flex:1;min-width:0"><div class="nm" style="font-weight:600">${esc(i.name||i.type)}</div>
-      <div class="mut" style="font-size:12.5px">${esc(i.type)}${i.retailer_name?' · '+esc(i.retailer_name):''} · worn ${i.wear_count}×</div></div>
+      <div class="mut" style="font-size:12.5px">${esc(i.type)}${i.retailer_name?' · '+esc(i.retailer_name):''}${i.size?' · '+esc(i.size):''}</div></div>
     <div style="text-align:right;font-weight:700;font-size:14px">${right}</div></div>`;
 
   m.innerHTML=`<div class="hero"><h2>Closet Insights</h2>
-    <span class="mut" style="font-size:13.5px">${k.outfits_logged} outfits logged · ${k.priced_items}/${k.total_active} items priced</span></div>
+    <span class="mut" style="font-size:13.5px">${k.priced_items}/${k.total_active} items priced</span></div>
     <div class="kpis">
+      <div class="kpi"><div class="v">${k.total_active}</div><div class="l">Active items (${k.favorites} ★ favorites)</div></div>
       <div class="kpi"><div class="v">${money(k.total_value)}</div><div class="l">Closet value (${k.priced_items} priced)</div></div>
-      <div class="kpi"><div class="v">${k.avg_cpw!=null?money(k.avg_cpw):'—'}</div><div class="l">Avg cost per wear</div></div>
-      <div class="kpi"><div class="v">${k.utilization_pct}%</div><div class="l">Closet worn (${k.worn_items}/${k.total_active})</div></div>
-      <div class="kpi"><div class="v">${negList.length}</div><div class="l">Neglected items</div></div>
+      <div class="kpi"><div class="v">${k.avg_price!=null?money(k.avg_price):'—'}</div><div class="l">Avg item price</div></div>
+      <div class="kpi"><div class="v">${k.saved_outfits}</div><div class="l">Saved outfits</div></div>
+    </div>
+
+    ${a.gaps.length&&k.total_active?`<div class="msg warn" style="margin-bottom:16px">${IC.info}<div><b>Coverage gaps:</b> ${esc(a.gaps.join(' · '))}</div></div>`:''}
+
+    <div class="split2" style="align-items:start;margin-bottom:16px">
+      <div class="card-p"><div class="sec-t"><h3>🌤 Seasonal Coverage</h3></div>
+        ${a.by_season.map(s=>`<div class="bar-r"><span style="text-transform:capitalize">${esc(s.season)}</span>
+          <div class="bar-t"><div class="bar-f" style="width:${k.total_active?Math.round(s.count/maxSeason*100):0}%"></div></div>
+          <span class="mut" style="white-space:nowrap">${s.count}</span></div>`).join('')}
+      </div>
+      <div class="card-p"><div class="sec-t"><h3>🎩 Formality Balance</h3></div>
+        ${a.by_formality.map(f=>`<div class="bar-r" style="grid-template-columns:140px 1fr auto"><span>${esc(f.label)}</span>
+          <div class="bar-t"><div class="bar-f" style="width:${k.total_active?Math.round(f.count/maxForm*100):0}%"></div></div>
+          <span class="mut" style="white-space:nowrap">${f.count}</span></div>`).join('')}
+      </div>
     </div>
 
     <div class="split2" style="align-items:start;margin-bottom:16px">
-      <div class="card-p"><div class="sec-t"><h3>🏆 Best Cost-Per-Wear</h3></div>
-        ${a.best_value.length?a.best_value.map(i=>miniRow(i,`<span style="color:var(--acc)">${money(i.cpw)}/wear</span><div class="mut" style="font-size:11.5px;font-weight:400">${money(i.price)}</div>`)).join('')
-          :'<p class="mut">Add item prices and log outfits to unlock Cost-Per-Wear leaders.</p>'}
-      </div>
-      <div class="card-p"><div class="sec-t"><h3>🔥 Most Worn MVPs</h3></div>
-        ${a.most_worn.length?a.most_worn.map(i=>miniRow(i,`${i.wear_count}×<div class="mut" style="font-size:11.5px;font-weight:400">${i.cpw!=null?money(i.cpw)+'/w':esc(i.last_worn)}</div>`)).join('')
-          :'<p class="mut">No outfits logged yet — log what you wear in Outfits!</p>'}
-      </div>
-    </div>
-
-    ${a.highest_cpw.length?`<div class="card-p" style="margin-bottom:16px"><div class="sec-t"><h3>💎 Highest Cost-Per-Wear (Wear More to Pay Off)</h3></div>
-      <div class="split2">${a.highest_cpw.slice(0,6).map(i=>miniRow(i,`${i.cpw!=null?money(i.cpw)+'/wear':'Unworn'}<div class="mut" style="font-size:11.5px;font-weight:400">Paid ${money(i.price)}</div>`)).join('')}</div></div>`:''}
-
-    <div class="card-p" style="margin-bottom:16px">
-      <div class="sec-t" style="justify-content:space-between;flex-wrap:wrap">
-        <div><h3>🧹 Neglected Items — Wear or Archive</h3>
-          <span class="mut" style="font-size:13px">Active pieces you haven't reached for recently.</span></div>
-        <div class="seg" style="margin:0">
-          ${[[30,'30d+'],[60,'60d+'],[90,'90d+']].map(([d,lbl])=>`<button data-nd="${d}" class="${IN_MODE=='days'&&IN_DAYS===d?'on':''}">${lbl}</button>`).join('')}
-          <button data-nw="1" class="${IN_MODE=='unworn'?'on':''}">Never worn (${k.unworn_items})</button>
-        </div>
-      </div>
-      ${negList.length?`<div class="grid" style="margin-top:12px">${negList.slice(0,16).map(i=>`<div class="item" data-id="${i.id}">
-        <div class="ph"><img loading="lazy" src="${i.image_url}" alt=""></div>
-        <span class="badge">${i.wear_count===0?'Never worn':i.days_since_worn+'d ago'}</span>
-        <div class="meta"><div class="nm">${esc(i.name||i.type)}</div>
-          <div class="sub"><span>${esc(i.type)}${i.price!=null?' · '+money(i.price):''}</span></div>
-          <div style="display:flex;gap:6px;margin-top:8px">
-            <button class="btn sec sm" style="flex:1;padding:5px 8px;font-size:12px" data-style="${i.id}">🧩 Style</button>
-            <button class="btn danger sm" style="padding:5px 8px;font-size:12px" data-retire="${i.id}">Archive</button>
-          </div></div></div>`).join('')}</div>`
-        :'<p class="mut" style="margin-top:12px">🎉 Every active item has been worn recently!</p>'}
-    </div>
-
-    <div class="split2" style="align-items:start">
       <div class="card-p"><div class="sec-t"><h3>By Category</h3></div>
         ${a.by_type.map(t=>`<div class="bar-r"><span style="text-transform:capitalize;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.type)}</span>
           <div class="bar-t"><div class="bar-f" style="width:${Math.round(t.count/maxType*100)}%"></div></div>
-          <span class="mut" style="white-space:nowrap">${t.count} · ${t.wears}w${t.value?' · $'+Math.round(t.value):''}</span></div>`).join('')||'<p class="mut">No items</p>'}
+          <span class="mut" style="white-space:nowrap">${t.count}${t.value?' · $'+Math.round(t.value):''}</span></div>`).join('')||'<p class="mut">No items yet</p>'}
       </div>
       <div class="card-p"><div class="sec-t"><h3>By Brand &amp; Palette</h3></div>
         ${a.by_brand.map(b=>`<div class="bar-r"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b.brand)}</span>
           <div class="bar-t"><div class="bar-f" style="width:${Math.round(b.count/maxBrand*100)}%"></div></div>
-          <span class="mut" style="white-space:nowrap">${b.count}${b.value?' · $'+Math.round(b.value):''}</span></div>`).join('')}
+          <span class="mut" style="white-space:nowrap">${b.count}${b.value?' · $'+Math.round(b.value):''}</span></div>`).join('')||'<p class="mut">No items yet</p>'}
         ${a.by_color.length?`<label style="margin-top:14px">Top Colors</label><div style="display:flex;flex-wrap:wrap;gap:8px">${a.by_color.map(c=>`<span class="chip" style="cursor:default;display:inline-flex;align-items:center;gap:6px">${dot(c.color)}${esc(c.color)} (${c.count})</span>`).join('')}</div>`:''}
       </div>
-    </div>`;
+    </div>
+
+    ${(a.top_priced.length||a.favorites_list.length)?`<div class="split2" style="align-items:start">
+      <div class="card-p"><div class="sec-t"><h3>💎 Highest-Value Pieces</h3></div>
+        ${a.top_priced.length?a.top_priced.map(i=>miniRow(i,money(i.price))).join(''):'<p class="mut">Add item prices to see your top investments.</p>'}
+      </div>
+      <div class="card-p"><div class="sec-t"><h3>★ Favorites</h3></div>
+        ${a.favorites_list.length?a.favorites_list.map(i=>miniRow(i,i.price!=null?money(i.price):'★')).join(''):'<p class="mut">Tap the heart on items in your closet to mark favorites.</p>'}
+      </div>
+    </div>`:''}`;
 
   $$('[data-open]',m).forEach(el=>el.onclick=()=>openItem(+el.dataset.open));
-  $$('.item[data-id]',m).forEach(c=>c.onclick=e=>{if(e.target.closest('button'))return;openItem(+c.dataset.id)});
-  $$('[data-nd]',m).forEach(b=>b.onclick=()=>{IN_MODE='days';IN_DAYS=+b.dataset.nd;viewInsights()});
-  $$('[data-nw]',m).forEach(b=>b.onclick=()=>{IN_MODE='unworn';viewInsights()});
-  $$('[data-style]',m).forEach(b=>b.onclick=()=>{
-    const id=+b.dataset.style;if(!B.ids.includes(id))B.ids=[id];P.sub='build';go('picks');toast('Loaded into Outfit Builder!')});
-  $$('[data-retire]',m).forEach(b=>b.onclick=async()=>{
-    if(!confirm('Archive this neglected item?'))return;
-    await api('/items/'+b.dataset.retire,{method:'DELETE'});toast('Archived');viewInsights()});
 }
 
 /* ---------- add ---------- */

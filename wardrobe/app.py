@@ -240,10 +240,10 @@ def create_app() -> FastAPI:
     def remove_outfit(outfit_id: int):
         return picks.delete_outfit(outfit_id)
 
-    # ---- analytics (cost-per-wear & neglected items) ----
+    # ---- analytics (closet inventory, value & coverage insights) ----
     @app.get("/api/analytics")
-    def get_analytics(neglected_days: int = 60):
-        return analytics.compute_analytics(neglected_days=neglected_days)
+    def get_analytics():
+        return analytics.compute_analytics()
 
     # ---- travel packing lists & capsule generator ----
     @app.get("/api/trips")
