@@ -1,23 +1,105 @@
-"""Retailer product page scraper: extracts structured metadata (JSON-LD Product, OpenGraph,
-product meta tags, fabric/fit snippets, and image URLs) to enrich item ingestion."""
+"""Retailer product page scraper: extracts structured metadata via Shopify Product JSON
+endpoints, Schema.org JSON-LD Product, OpenGraph/meta tags, and fabric/fit text, with
+in-memory TTL caching and polite 429 Retry-After handling."""
 import html as _html
 import json
 import re
-from urllib.parse import urljoin, urlparse
+import time
+from urllib.parse import parse_qs, urljoin, urlparse
 
 import httpx
 
 HEADERS = {
     "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"),
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.7",
     "Accept-Language": "en-US,en;q=0.9",
 }
+
+CACHE_TTL = 900.0  # 15 minutes
+_SCRAPE_CACHE: dict[str, tuple[float, dict]] = {}
+_BYTES_CACHE: dict[str, tuple[float, bytes]] = {}
+
+FIBER_NOUNS = (
+    "cotton|wool|merino|linen|silk|cashmere|polyester|nylon|elastane|spandex|lycra|"
+    "viscose|rayon|leather|suede|canvas|hemp|modal|lyocell|tencel|acrylic|denim|"
+    "fleece|down|polyamide|polyurethane|neoprene|silicone|webbing|cordura"
+)
+FIBER_PCT_RE = re.compile(
+    rf"\b\d{{1,3}}%\s*(?:(?:organic|recycled|supima|pima|merino|mulberry|genuine|full-grain|stretch|woven|knit)\s+)?(?:{FIBER_NOUNS})\b",
+    re.I,
+)
+MATERIAL_PHRASE_RE = re.compile(
+    r"\b(full-grain leather|genuine leather|top-grain leather|italian leather|suede|"
+    r"merino wool|cashmere|supima cotton|organic cotton|linen|selvedge denim|corduroy|"
+    r"nylon webbing|stretch webbing|gore-tex|ripstop nylon)\b",
+    re.I,
+)
+FIT_RE = re.compile(
+    r"\b((?:relaxed|slim|regular|tailored|oversized|athletic|classic|straight|skinny|loose)\s+fit|"
+    r"true to size|runs small|runs large)\b",
+    re.I,
+)
+
+
+def clear_cache():
+    _SCRAPE_CACHE.clear()
+    _BYTES_CACHE.clear()
+
+
+def _http_get(url: str, timeout: float = 20.0, accept: str | None = None) -> httpx.Response:
+    """Standard HTTP GET with HTTP/2 support and polite Retry-After backoff on 429/503."""
+    hdrs = dict(HEADERS)
+    if accept:
+        hdrs["Accept"] = accept
+    use_h2 = urlparse(url).scheme == "https"
+    with httpx.Client(http2=use_h2, follow_redirects=True, timeout=timeout, headers=hdrs) as client:
+        last_resp = None
+        for attempt in range(3):
+            r = client.get(url)
+            last_resp = r
+            if r.status_code not in (429, 502, 503, 504) or attempt == 2:
+                r.raise_for_status()
+                return r
+            retry_hdr = r.headers.get("Retry-After", "")
+            try:
+                wait = min(6.0, max(1.0, float(retry_hdr)))
+            except ValueError:
+                wait = 1.5 * (attempt + 1)
+            time.sleep(wait)
+        last_resp.raise_for_status()
+        return last_resp
+
+
+def fetch_bytes(url: str, timeout: float = 25.0) -> bytes:
+    """Download image/binary bytes with TTL cache and 429 Retry-After handling."""
+    now = time.time()
+    cached = _BYTES_CACHE.get(url)
+    if cached and now - cached[0] < CACHE_TTL:
+        return cached[1]
+    r = _http_get(url, timeout=timeout, accept="image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+    _BYTES_CACHE[url] = (now, r.content)
+    return r.content
 
 
 def _clean_text(s: str) -> str:
     s = _html.unescape(re.sub(r"<[^>]+>", " ", s or ""))
     return re.sub(r"\s+", " ", s).strip()
+
+
+def _extract_material(text: str) -> str:
+    pcts = [m.group(0).lower() for m in FIBER_PCT_RE.finditer(text)]
+    if pcts:
+        return ", ".join(dict.fromkeys(pcts[:4]))
+    phrases = [m.group(1).lower() for m in MATERIAL_PHRASE_RE.finditer(text)]
+    if phrases:
+        return ", ".join(dict.fromkeys(phrases[:3]))
+    return ""
+
+
+def _extract_fit(text: str) -> str:
+    m = FIT_RE.search(text)
+    return m.group(1).strip().lower() if m else ""
 
 
 def _meta(doc: str, *keys: str) -> str:
@@ -89,6 +171,76 @@ def _domain_brand(url: str) -> str:
     return parts[0].replace("-", " ").title() if parts and parts[0] else ""
 
 
+def _try_shopify_json(url: str, timeout: float = 15.0) -> dict | None:
+    """If URL follows `/products/<handle>` (Shopify storefront pattern), query Shopify's
+    public `/products/<handle>.json` endpoint first to avoid heavy HTML rate limits."""
+    parsed = urlparse(url)
+    m = re.search(r"/products/([a-zA-Z0-9_-]+)", parsed.path)
+    if not m or not parsed.scheme.startswith("http"):
+        return None
+    handle = m.group(1)
+    json_url = f"{parsed.scheme}://{parsed.netloc}/products/{handle}.json"
+    try:
+        r = _http_get(json_url, timeout=timeout, accept="application/json")
+        prod = r.json().get("product")
+        if not isinstance(prod, dict):
+            return None
+    except Exception:  # noqa: BLE001 - not a Shopify store or .json disabled; fall back to HTML
+        return None
+
+    variants = prod.get("variants") or []
+    q_var = (parse_qs(parsed.query).get("variant") or [None])[0]
+    chosen_var = next((v for v in variants if str(v.get("id")) == str(q_var)), variants[0] if variants else {})
+
+    price = _parse_price(chosen_var.get("price"))
+    body_text = _clean_text(prod.get("body_html") or "")
+    tags_raw = prod.get("tags") or ""
+    tags_str = ", ".join(tags_raw) if isinstance(tags_raw, list) else str(tags_raw)
+
+    # Extract color from Color option, tags (e.g. color:Navy / webbing:Black), or title suffix
+    color = ""
+    options = prod.get("options") or []
+    for idx, opt in enumerate(options, start=1):
+        if str(opt.get("name", "")).lower() in ("color", "colour", "colorway"):
+            color = str(chosen_var.get(f"option{idx}") or (opt.get("values") or [""])[0])
+            break
+    if not color:
+        tag_col = re.search(r"\b(?:color|colour|webbing|buckle):([a-zA-Z /]+)", tags_str, re.I)
+        if tag_col:
+            color = tag_col.group(1).strip()
+
+    images = []
+    # Prefer variant-specific image first if present
+    var_img_id = chosen_var.get("image_id")
+    for img in prod.get("images") or []:
+        src = img.get("src") if isinstance(img, dict) else img
+        if src:
+            full_u = urljoin(url, str(src))
+            if var_img_id and isinstance(img, dict) and img.get("id") == var_img_id:
+                images.insert(0, full_u)
+            else:
+                images.append(full_u)
+    seen = set()
+    images = [u for u in images if not (u in seen or seen.add(u))]
+
+    combined_txt = f"{body_text} {tags_str}"
+    vendor = _clean_text(str(prod.get("vendor") or "")) or _domain_brand(url)
+    info = {
+        "name": _clean_text(str(prod.get("title") or "")),
+        "retailer_name": vendor,
+        "price": price,
+        "material": _extract_material(combined_txt),
+        "color": color,
+        "size_fit": _extract_fit(combined_txt),
+        "description": body_text,
+        "image_urls": images,
+        "url": url,
+    }
+    extra = f"Product type: {prod.get('product_type', '')}. Tags: {tags_str[:300]}"
+    info["context_text"] = build_context_text(info, extra_text=extra)
+    return info
+
+
 def parse_listing_html(doc: str, url: str = "") -> dict:
     """Parse HTML from a retailer page into structured fields + LLM context."""
     info = {
@@ -144,7 +296,6 @@ def parse_listing_html(doc: str, url: str = "") -> dict:
         if u:
             info["image_urls"].append(urljoin(url, u))
 
-    # Dedupe image URLs preserving order
     seen = set()
     info["image_urls"] = [u for u in info["image_urls"] if u and not (u in seen or seen.add(u))]
 
@@ -152,19 +303,9 @@ def parse_listing_html(doc: str, url: str = "") -> dict:
     body_clean = re.sub(r"<(script|style|noscript|svg)[^>]*>.*?</\1>", " ", doc, flags=re.I | re.S)
     body_text = _clean_text(body_clean)
     if not info["material"]:
-        fab = re.findall(
-            r"\b\d{1,3}%\s*[a-zA-Z]+(?:\s+(?:cotton|wool|linen|silk|cashmere|polyester|nylon|elastane|spandex|viscose|rayon|leather|hemp|modal|lyocell|acrylic|denim|fleece|down))?\b",
-            body_text,
-            re.I,
-        )
-        if fab:
-            info["material"] = ", ".join(dict.fromkeys(f.lower() for f in fab[:4]))
-    fit_m = re.search(r"\b((?:relaxed|slim|regular|tailored|oversized|athletic|classic|straight|skinny|loose|true to size|runs small|runs large)\s*(?:fit)?)\b",
-                      (info["description"] + " " + body_text[:4000]), re.I)
-    if fit_m:
-        info["size_fit"] = fit_m.group(1).strip().lower()
+        info["material"] = _extract_material(info["description"] + " " + body_text[:6000])
+    info["size_fit"] = _extract_fit(info["description"] + " " + body_text[:4000])
 
-    # Clean product title suffix (e.g. "Oxford Shirt | Uniqlo US" -> "Oxford Shirt")
     if info["retailer_name"] and info["name"]:
         info["name"] = re.split(r"\s+[\|\-–—]\s+", info["name"])[0].strip()
 
@@ -194,9 +335,21 @@ def build_context_text(info: dict, extra_text: str = "") -> str:
 
 
 def scrape_url(url: str, timeout: float = 20.0) -> dict:
-    """Fetch a retailer product URL and extract metadata + image URLs."""
-    r = httpx.get(url, follow_redirects=True, timeout=timeout, headers=HEADERS)
-    r.raise_for_status()
+    """Fetch a retailer product URL (using Shopify JSON API when available, with TTL cache
+    and 429 Retry-After backoff) and extract metadata + image URLs."""
+    key = url.strip()
+    now = time.time()
+    cached = _SCRAPE_CACHE.get(key)
+    if cached and now - cached[0] < CACHE_TTL:
+        return dict(cached[1])
+
+    shop = _try_shopify_json(key, timeout=timeout)
+    if shop and (shop.get("name") or shop.get("image_urls")):
+        _SCRAPE_CACHE[key] = (now, shop)
+        return dict(shop)
+
+    r = _http_get(key, timeout=timeout)
     out = parse_listing_html(r.text, str(r.url))
     out["url"] = str(r.url)
-    return out
+    _SCRAPE_CACHE[key] = (now, out)
+    return dict(out)

@@ -51,6 +51,26 @@ def fake_retailer(shirt_bytes_mod):
     def blocked():
         return Response(content="Forbidden", status_code=403)
 
+    # Simulate a Shopify storefront that returns 429 on HTML pages, while /products/<handle>.json succeeds
+    @app.get("/collections/belts/products/groove-belt")
+    def shopify_html_429():
+        return Response(content="Too Many Requests", status_code=429)
+
+    @app.get("/products/groove-belt.json")
+    def shopify_json():
+        return {
+            "product": {
+                "id": 123,
+                "title": "Groove Belt Black / Black",
+                "vendor": "Groove Life",
+                "product_type": "Belts",
+                "body_html": "<p>96% would recommend! Stretch nylon webbing belt.</p>",
+                "tags": "Belts, webbing:Black, solid",
+                "variants": [{"id": 1, "price": "64.95"}],
+                "images": [{"id": 10, "src": f"{base}/img/oxford.jpg"}],
+            }
+        }
+
     server = uvicorn.Server(uvicorn.Config(app, port=port, log_level="error"))
     threading.Thread(target=server.run, daemon=True).start()
     while not server.started:
@@ -93,6 +113,19 @@ def test_scraper_and_api_scrape(client, fake_retailer):
     # MCP scrape tool
     m = mcp_call("wardrobe_scrape_url", url=url)
     assert m["retailer_name"] == "J.Crew" and m["price"] == 89.50
+
+    # Shopify /collections/.../products/<handle> route succeeds via .json even when HTML returns 429,
+    # and ignores false-positive percentages like "96% would recommend"
+    scraper.clear_cache()
+    shop_url = f"{fake_retailer}/collections/belts/products/groove-belt"
+    sr = client.post("/api/scrape", json={"url": shop_url})
+    assert sr.status_code == 200, sr.text
+    sinfo = sr.json()
+    assert sinfo["name"] == "Groove Belt Black / Black"
+    assert sinfo["retailer_name"] == "Groove Life"
+    assert sinfo["price"] == 64.95
+    assert sinfo["color"] == "Black"
+    assert "96%" not in sinfo["material"] and "nylon webbing" in sinfo["material"]
 
 
 def test_hermes_add_item_image_size_and_link(client, fake_retailer, shirt_bytes, fake_llm):

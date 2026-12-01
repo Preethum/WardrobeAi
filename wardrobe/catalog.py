@@ -255,9 +255,7 @@ def _save_file(data: bytes, suffix: str) -> str:
 
 
 def _fetch(url: str) -> bytes:
-    r = httpx.get(url, follow_redirects=True, timeout=30, headers=scraper.HEADERS)
-    r.raise_for_status()
-    return r.content
+    return scraper.fetch_bytes(url, timeout=30.0)
 
 
 def _decode_b64(b64: str) -> bytes:
