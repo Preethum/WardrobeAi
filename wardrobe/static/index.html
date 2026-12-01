@@ -253,11 +253,17 @@ async function openItem(id){
   d.innerHTML=`<div class="sheet"><div class="sh-head"><div><h3>${i.status=='draft'?'Review item':esc(i.name||i.type)}</h3>
      <span class="mut" style="font-size:13px">${wearLine}</span></div><button class="x" id="close">${IC.x}</button></div>
    <div class="cols"><div><img class="pre" src="${i.image_url}">
-     <div class="actions"><button class="btn sec sm" id="recrop">Re-crop &amp; analyze</button><button class="btn sec sm" id="orig">Original photo</button>
-     ${i.retailer_url?`<a class="btn sec sm" href="${esc(i.retailer_url)}" target="_blank" rel="noopener" style="text-decoration:none">Listing ↗</a>`:''}</div></div>
+     <div class="actions">
+       <button class="btn sec sm" id="recrop">Re-crop &amp; analyze</button>
+       ${i.crop_file?'<button class="btn sec sm" id="uncrop">Use uncropped</button>':''}
+       <label class="btn sec sm" style="margin:0;text-transform:none;letter-spacing:0">Replace photo<input id="rep_ph" type="file" accept="image/*" style="display:none"></label>
+       <button class="btn sec sm" id="orig">Original ↗</button>
+       ${i.retailer_url?`<a class="btn sec sm" href="${esc(i.retailer_url)}" target="_blank" rel="noopener" style="text-decoration:none">Listing ↗</a>`:''}
+     </div></div>
    <div>${i.vision_error?`<div class="msg warn">${IC.info}<div>${esc(i.vision_error)}</div></div>`:''}${itemForm(i)}
      <div class="actions"><button class="btn" id="save">${i.status=='draft'?'Add to closet':'Save changes'}</button>
-     ${['archived','sold'].includes(i.status)?'<button class="btn sec" id="restore">Restore</button>':'<button class="btn danger" id="arch">Archive</button>'}</div></div></div></div>`;
+     ${['archived','sold'].includes(i.status)?'<button class="btn sec" id="restore">Restore</button>':'<button class="btn danger" id="arch">Archive</button>'}
+     <button class="btn danger sm" id="hard_del" style="flex:0" title="Delete permanently">Delete</button></div></div></div></div>`;
   document.body.appendChild(d);document.body.style.overflow='hidden';
   const shut=()=>{d.remove();document.body.style.overflow=''};
   const done=msg=>{shut();toast(msg);go(tab)};
@@ -265,7 +271,10 @@ async function openItem(id){
   $('#orig',d).onclick=()=>window.open(i.original_url);
   $('#save',d).onclick=async()=>{await api('/items/'+id,json('PATCH',{...formVals(),status:['archived','sold'].includes(i.status)?i.status:'active'}));done('Saved')};
   $('#recrop',d).onclick=async e=>{e.target.disabled=true;e.target.textContent='Working…';try{await api('/items/'+id+'/recrop',{method:'POST'});shut();openItem(id)}catch(x){toast(x.message);e.target.disabled=false}};
+  if($('#uncrop',d))$('#uncrop',d).onclick=async()=>{await api('/items/'+id,json('PATCH',{use_original_photo:true}));shut();openItem(id);toast('Switched to original photo')};
+  $('#rep_ph',d).onchange=async e=>{const f=e.target.files[0];if(!f)return;const fd=new FormData();fd.append('photo',f);toast('Replacing photo…');try{await api(`/items/${id}/photo`,{method:'POST',body:fd});shut();openItem(id);toast('Photo replaced')}catch(x){toast(x.message)}};
   if($('#arch',d))$('#arch',d).onclick=async()=>{if(confirm('Archive this item? It will be hidden from suggestions.')){await api('/items/'+id,{method:'DELETE'});done('Archived')}};
+  $('#hard_del',d).onclick=async()=>{if(confirm('Permanently delete this item and its photos? This cannot be undone.')){await api('/items/'+id+'?permanent=true',{method:'DELETE'});done('Deleted permanently')}};
   if($('#restore',d))$('#restore',d).onclick=async()=>{await api('/items/'+id,json('PATCH',{status:'active'}));done('Restored')};
 }
 
@@ -775,6 +784,11 @@ async function viewSettings(){
      <input id="mcp_tok" type="text" value="${esc(s.mcp_from_env?'***':s.mcp_token)}" ${s.mcp_from_env?'disabled':''} placeholder="Generate or type a secret token">
      ${s.mcp_from_env?'':'<button class="btn sec" id="mcp_gen" type="button">Generate</button><button class="btn" id="mcp_save" type="button">Save</button>'}
    </div>
+   <label>MCP Edit Permissions</label>
+   <select id="mcp_conf">
+     <option value="false" ${s.mcp_require_confirm!=='true'?'selected':''}>Full control — edit, replace photos, archive &amp; delete without confirm prompts</option>
+     <option value="true" ${s.mcp_require_confirm==='true'?'selected':''}>Safety guard — require confirm=true for archive / sold / delete</option>
+   </select>
    <label>Prompt to paste into Hermes (when WardrobeAi is already running)</label>
    <textarea id="mcp_prompt" rows="6" readonly style="font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px"></textarea>
    <div class="actions" style="margin-top:10px">
@@ -841,6 +855,7 @@ async function viewSettings(){
     $('#mcp_pill').className='pill '+(v?'ok':'warn');$('#mcp_pill').textContent=v?'HTTP MCP Active':'Token Needed';
     toast('MCP token saved');
   };
+  $('#mcp_conf').onchange=async e=>{await api('/settings',json('PUT',{mcp_require_confirm:e.target.value}));toast('MCP permissions updated')};
   $('#mcp_copy_p').onclick=async()=>{await navigator.clipboard.writeText(buildMcpTexts().prompt);toast('Hermes setup prompt copied!')};
   $('#mcp_copy_y').onclick=async()=>{await navigator.clipboard.writeText(buildMcpTexts().yaml);toast('config.yaml snippet copied!')};
 

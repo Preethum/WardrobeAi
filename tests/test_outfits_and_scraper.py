@@ -122,7 +122,7 @@ def test_hermes_add_item_image_size_and_link(client, fake_retailer, shirt_bytes,
     assert "Broken-in Stretch Oxford Shirt" in prompt_txt and "J.Crew" in prompt_txt
 
     # 2. Hermes passes ONLY retailer_url + size (no photo!) -> pulls image from listing automatically
-    link_only = mcp_call("wardrobe_add_item", retailer_url=url, size="L")
+    link_only = mcp_call("wardrobe_add_item", retailer_url=url, size="L", auto_activate=False)
     assert link_only["status"] == "draft"
     assert link_only["size"] == "L"
     assert link_only["retailer_name"] == "J.Crew"

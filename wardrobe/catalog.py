@@ -117,14 +117,149 @@ def _clean(fields: dict) -> dict:
     return out
 
 
-def update_item(item_id: int, **fields) -> dict:
-    get_item(item_id)
-    data = _clean(fields)
+NULLABLE_FIELDS = {"formality", "price"}
+
+
+def _clear_val(k: str):
+    if k in NULLABLE_FIELDS:
+        return None
+    if k in JSON_FIELDS:
+        return "[]"
+    if k == "favorite":
+        return 0
+    return ""
+
+
+def _resolve_photo_input(photo: bytes | None, photo_path: str | None, photo_url: str | None,
+                         photo_base64: str | None, scraped: dict, pull_from_retailer: bool) -> bytes | None:
+    if photo is not None:
+        return photo
+    if photo_base64:
+        try:
+            return _decode_b64(photo_base64)
+        except Exception as e:
+            raise Invalid(f"invalid photo_base64: {e}") from e
+    if photo_path:
+        with open(photo_path, "rb") as f:
+            return f.read()
+    if photo_url:
+        return _fetch(photo_url)
+    if pull_from_retailer and scraped.get("image_urls"):
+        for img_u in scraped["image_urls"][:3]:
+            try:
+                return _fetch(img_u)
+            except Exception:  # noqa: BLE001
+                continue
+    return None
+
+
+def update_item(
+    item_id: int,
+    clear_fields: list[str] | None = None,
+    photo: bytes | None = None,
+    photo_path: str | None = None,
+    photo_url: str | None = None,
+    photo_base64: str | None = None,
+    pull_photo_from_retailer: bool = False,
+    run_crop: bool = True,
+    reanalyze: bool = False,
+    use_original_photo: bool = False,
+    scrape_retailer_url: bool = False,
+    listing_text: str | None = None,
+    **fields,
+) -> dict:
+    """Full item editor: updates any metadata fields, clears fields, scrapes retailer URLs,
+    replaces photos, toggles uncropped original photo, or re-runs vision analysis."""
+    cur_item = get_item(item_id)
+    data = {}
+
+    # 1. Optional retailer URL scraping / enrichment on existing item
+    scraped = {}
+    target_url = (fields.get("retailer_url") if fields.get("retailer_url") is not None else cur_item.get("retailer_url") or "").strip()
+    if (scrape_retailer_url or pull_photo_from_retailer) and target_url:
+        try:
+            scraped = scraper.scrape_url(target_url)
+        except Exception as e:  # noqa: BLE001
+            if scrape_retailer_url and not listing_text:
+                raise Invalid(f"could not scrape retailer_url: {e}") from e
+
+    if scrape_retailer_url and scraped:
+        enrich = {}
+        if scraped.get("name"):
+            enrich["name"] = scraped["name"][:120]
+        if scraped.get("retailer_name"):
+            enrich["retailer_name"] = scraped["retailer_name"][:80]
+        if scraped.get("price") is not None:
+            enrich["price"] = scraped["price"]
+        if scraped.get("material"):
+            enrich["material"] = scraped["material"][:120]
+        if scraped.get("size_fit"):
+            enrich["size_fit"] = scraped["size_fit"][:80]
+        if scraped.get("color"):
+            enrich["colors"] = [c.strip().lower() for c in scraped["color"].split(",") if c.strip()][:4]
+        data.update(_clean(enrich))
+
+    # 2. Optional photo replacement (bytes, local path, URL, base64, or scraped product image)
+    new_photo = _resolve_photo_input(photo, photo_path, photo_url, photo_base64, scraped, pull_photo_from_retailer)
+    if new_photo is not None:
+        ctx_parts = [p for p in (scraped.get("context_text", ""), (listing_text or "").strip()) if p]
+        ctx = "\n\n".join(ctx_parts)
+        try:
+            img = vision.load_image(new_photo)
+        except Exception as e:
+            raise Invalid(f"could not read replacement image: {e}") from e
+        data["original_file"] = _save_file(vision.to_jpeg(img, 90), ".jpg")
+        crop_img = None
+        errs = []
+        if run_crop and not use_original_photo:
+            try:
+                crop_img = vision.crop_item(img)
+                data["crop_file"] = _save_file(vision.to_jpeg(crop_img), "_crop.jpg")
+            except Exception as e:  # noqa: BLE001
+                data["crop_file"] = ""
+                errs.append(f"crop: {e}")
+        else:
+            data["crop_file"] = ""
+        if reanalyze:
+            try:
+                small = (crop_img or img).copy()
+                side = int(vision.get_settings().get("vision_max_side") or 1024)
+                small.thumbnail((side, side))
+                attrs = vision.extract_attributes(vision.to_jpeg(small), listing_context=ctx)
+                data.update(_clean(attrs))
+            except Exception as e:  # noqa: BLE001
+                errs.append(f"attributes: {e}")
+        data["vision_status"] = "ok" if not errs else "partial"
+        data["vision_error"] = "; ".join(errs)
+    elif reanalyze:
+        # Re-analyze existing original photo without replacing it
+        ctx_parts = [p for p in (scraped.get("context_text", ""), (listing_text or "").strip()) if p]
+        recrop_item(item_id, recrop=False, reanalyze=True, listing_text="\n\n".join(ctx_parts))
+
+    # 3. Explicit field edits (always override scraped/reanalyzed values)
+    data.update(_clean(fields))
+
+    # 4. Uncropped photo toggle & explicit field clearing
+    if use_original_photo:
+        data["crop_file"] = ""
+    for cf in (clear_fields or []):
+        cf = str(cf).strip()
+        if cf == "crop_file":
+            data["crop_file"] = ""
+        elif cf in EDITABLE and cf != "status":
+            data[cf] = _clear_val(cf)
+
     if data:
         sets = ", ".join(f"{k}=?" for k in data)
         with db.connect() as c:
             c.execute(f"UPDATE items SET {sets}, updated_at=datetime('now') WHERE id=?", (*data.values(), item_id))
     return get_item(item_id)
+
+
+def bulk_update_items(item_ids: list[int], clear_fields: list[str] | None = None, **fields) -> list[dict]:
+    if not item_ids:
+        raise Invalid("ids must not be empty")
+    return [update_item(int(iid), clear_fields=clear_fields, **fields) for iid in dict.fromkeys(item_ids)]
 
 
 def archive_item(item_id: int) -> dict:
@@ -238,29 +373,87 @@ def _store_only(photo: bytes) -> dict:
     return {"original_jpeg": vision.to_jpeg(img, 90), "crop_jpeg": None, "attrs": {}, "status": "none", "error": ""}
 
 
-def recrop_item(item_id: int, reanalyze: bool = True) -> dict:
+def recrop_item(item_id: int, reanalyze: bool = True, recrop: bool = True,
+                listing_text: str | None = None, overwrite_fields: bool = True) -> dict:
     item = get_item(item_id)
-    ctx = ""
+    ctx_parts = []
     if reanalyze and item.get("retailer_url"):
         try:
-            ctx = scraper.scrape_url(item["retailer_url"]).get("context_text", "")
+            ctx_parts.append(scraper.scrape_url(item["retailer_url"]).get("context_text", ""))
         except Exception:  # noqa: BLE001
             pass
-    with open(config.photos_dir() / item["original_file"], "rb") as f:
-        res = vision.run_pipeline(f.read(), listing_context=ctx)
-    sets = {"vision_status": res["status"], "vision_error": res["error"]}
-    if res["crop_jpeg"]:
-        sets["crop_file"] = _save_file(res["crop_jpeg"], "_crop.jpg")
-    if reanalyze and res["attrs"]:
-        sets.update(_clean(res["attrs"]))
+    if listing_text:
+        ctx_parts.append(listing_text.strip())
+    ctx = "\n\n".join(p for p in ctx_parts if p)
+
+    raw_bytes = (config.photos_dir() / item["original_file"]).read_bytes()
+    img = vision.load_image(raw_bytes)
+    errs = []
+    sets = {}
+    crop_img = None
+    if recrop:
+        try:
+            crop_img = vision.crop_item(img)
+            sets["crop_file"] = _save_file(vision.to_jpeg(crop_img), "_crop.jpg")
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"crop: {e}")
+    if reanalyze:
+        try:
+            base_img = crop_img
+            if base_img is None and item.get("crop_file") and (config.photos_dir() / item["crop_file"]).exists():
+                base_img = vision.load_image((config.photos_dir() / item["crop_file"]).read_bytes())
+            small = (base_img or img).copy()
+            side = int(vision.get_settings().get("vision_max_side") or 1024)
+            small.thumbnail((side, side))
+            attrs = vision.extract_attributes(vision.to_jpeg(small), listing_context=ctx)
+            if not overwrite_fields:
+                attrs = {
+                    k: v for k, v in attrs.items()
+                    if item.get(k) in (None, "", []) or (k == "type" and item.get("type") == "other")
+                }
+            sets.update(_clean(attrs))
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"attributes: {e}")
+    sets["vision_status"] = "ok" if not errs else "partial"
+    sets["vision_error"] = "; ".join(errs)
     keys = ", ".join(f"{k}=?" for k in sets)
     with db.connect() as c:
         c.execute(f"UPDATE items SET {keys}, updated_at=datetime('now') WHERE id=?", (*sets.values(), item_id))
     return get_item(item_id)
 
 
-def delete_item(item_id: int) -> dict:
-    return archive_item(item_id)
+def delete_item(item_id: int, permanent: bool = False) -> dict:
+    if not permanent:
+        return archive_item(item_id)
+    item = get_item(item_id)
+    files_to_check = [f for f in (item.get("original_file"), item.get("crop_file")) if f]
+    with db.connect() as c:
+        c.execute("DELETE FROM items WHERE id=?", (item_id,))
+        # Clean deleted item ID from outfits_log & packing_lists
+        for r in c.execute("SELECT id, item_ids FROM outfits_log").fetchall():
+            ids = json.loads(r["item_ids"] or "[]")
+            if item_id in ids:
+                new_ids = [x for x in ids if x != item_id]
+                if new_ids:
+                    c.execute("UPDATE outfits_log SET item_ids=? WHERE id=?", (json.dumps(new_ids), r["id"]))
+                else:
+                    c.execute("DELETE FROM outfits_log WHERE id=?", (r["id"],))
+        for r in c.execute("SELECT id, capsule_ids, checked_ids, daily_plan FROM packing_lists").fetchall():
+            cap = [x for x in json.loads(r["capsule_ids"] or "[]") if x != item_id]
+            chk = [x for x in json.loads(r["checked_ids"] or "[]") if x != item_id]
+            plan = json.loads(r["daily_plan"] or "[]")
+            for d in plan:
+                d["item_ids"] = [x for x in d.get("item_ids", []) if x != item_id]
+            c.execute("UPDATE packing_lists SET capsule_ids=?, checked_ids=?, daily_plan=? WHERE id=?",
+                      (json.dumps(cap), json.dumps(chk), json.dumps(plan), r["id"]))
+        still_used = {
+            f for row in c.execute("SELECT original_file, crop_file FROM items")
+            for f in (row["original_file"], row["crop_file"]) if f
+        }
+    for fname in files_to_check:
+        if fname not in still_used:
+            (config.photos_dir() / fname).unlink(missing_ok=True)
+    return {"ok": True, "deleted": item_id, "permanent": True}
 
 
 def closet_summary() -> dict:

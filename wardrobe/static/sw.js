@@ -1,6 +1,6 @@
 // Wardrobe service worker: app shell cached for fast/offline start; API and photos always go to the network
 // (photos fall back to cache if offline). Bump VERSION to invalidate.
-const VERSION = 'v7';
+const VERSION = 'v8';
 const SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', e => {

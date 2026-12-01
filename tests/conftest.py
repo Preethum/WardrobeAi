@@ -100,6 +100,6 @@ def client(_client, fake_llm):
         "stylist_same_as_vision": "true", "stylist_base_url": "", "stylist_model": "",
         "stylist_api_key": "", "stylist_no_think": "false",
         "temp_winter_max_c": "8", "temp_cool_max_c": "16", "temp_mild_max_c": "24",
-        "learn_from_feedback": "true",
+        "learn_from_feedback": "true", "mcp_require_confirm": "true",
     })
     return _client

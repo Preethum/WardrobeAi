@@ -99,7 +99,7 @@ def test_mcp_tools(client, shirt_bytes, tmp_path, fake_llm):
     client.put("/api/settings", json={"llm_base_url": fake_llm["url"]})
     f = tmp_path / "shirt.jpg"; f.write_bytes(shirt_bytes)
     added = call("wardrobe_add_item", photo_path=str(f), size="L")
-    assert added["status"] == "draft" and added["type"] == "shirt" and added["size"] == "L"
+    assert added["status"] == "active" and added["type"] == "shirt" and added["size"] == "L"
     iid = added["id"]
     assert call("wardrobe_get_item", id=iid)["id"] == iid
     assert "error" in call("wardrobe_get_item", id=424242)

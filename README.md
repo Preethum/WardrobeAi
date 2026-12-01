@@ -39,14 +39,15 @@ Open the server URL on iOS Safari or Android Chrome → **Add to Home Screen**. 
 - **stdio** (local agent): `wardrobe-mcp serve` (set `WARDROBE_DATA` to the data dir; in Docker: `docker exec -i wardrobe wardrobe-mcp serve`)
 - **Streamable HTTP**: `http://<host>:8000/mcp/` with `Authorization: Bearer $MCP_TOKEN`
 - **Tools**:
-  - `wardrobe_list_items`, `wardrobe_get_item`, `wardrobe_scrape_url`
-  - `wardrobe_add_item` — accepts `photo_path`, `photo_url`, `photo_base64` (data URI), and/or `retailer_url` (auto-scrapes brand, title, price, exact fabric %, fit notes, and product photos; supports `listing_text` fallback and `auto_activate=True`)
-  - `wardrobe_update_item` (`archived` / `sold` require `confirm: true`), `wardrobe_closet_summary`
+  - `wardrobe_list_items` (`full=True` for complete fields), `wardrobe_get_item`, `wardrobe_scrape_url`
+  - `wardrobe_add_item` — accepts `photo_path`, `photo_url`, `photo_base64` (data URI), and/or `retailer_url` (auto-scrapes brand, title, price, exact fabric %, fit notes, and product photos; supports `listing_text` fallback and defaults `auto_activate=True`)
+  - `wardrobe_update_item` — full unrestricted item editor: modify any metadata field, `clear_fields`, replace photos (`photo_base64` / `photo_url` / `photo_path` / `pull_photo_from_retailer`), toggle `use_original_photo`, or `scrape_retailer_url`
+  - `wardrobe_bulk_update_items` (batch-edit multiple items), `wardrobe_reprocess_item` (re-crop / re-analyze), `wardrobe_delete_item` (archive or `permanent=True` hard delete), `wardrobe_closet_summary`
   - `wardrobe_get_picks`, `wardrobe_pick_feedback` (`accepted: true` auto-logs to Past Outfits)
-  - `wardrobe_log_outfit`, `wardrobe_list_outfits`, `wardrobe_delete_outfit` (`confirm: true` required)
+  - `wardrobe_log_outfit`, `wardrobe_update_outfit`, `wardrobe_list_outfits`, `wardrobe_delete_outfit`
   - `wardrobe_analytics` (Cost-Per-Wear, neglected items, closet value & brand/type breakdowns)
-  - `wardrobe_create_packing_list`, `wardrobe_list_packing_lists`, `wardrobe_get_packing_list`, `wardrobe_update_packing_list`, `wardrobe_delete_packing_list` (`confirm: true` required)
-- **Resources**: `wardrobe://item/{id}/crop` (cropped garment JPEG for vision-capable agents)
+  - `wardrobe_create_packing_list`, `wardrobe_list_packing_lists`, `wardrobe_get_packing_list`, `wardrobe_update_packing_list`, `wardrobe_delete_packing_list`
+- **Resources**: `wardrobe://item/{id}/crop` and `wardrobe://item/{id}/original` (garment JPEGs for vision-capable agents)
 
 ## Connecting to Hermes Agent
 

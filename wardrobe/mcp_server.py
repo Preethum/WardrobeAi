@@ -4,17 +4,16 @@ import sys
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
-from . import analytics, catalog, config, db, picks, scraper, trips
+from . import analytics, catalog, config, db, picks, scraper, trips, vision
 
 # Bearer token protects the HTTP transport, so DNS-rebinding host checks are disabled
 # (the container is reached by LAN/Tailscale hostnames).
 mcp = FastMCP(
     "wardrobe",
     instructions=(
-        "Personal closet & outfit platform. You can register items from a photo (file path, image URL, or base64) "
-        "AND/OR a retailer product URL (which is automatically scraped for brand, title, price, fabric %, fit, and "
-        "product images), inspect retailer URLs with wardrobe_scrape_url, edit/archive metadata, get weather-aware "
-        "outfit picks, and build or browse worn outfits in Past Outfits."
+        "Personal closet & outfit platform. You have FULL control over adding, editing, replacing photos, "
+        "re-cropping/re-analyzing, enriching from retailer URLs, clearing fields, bulk-updating, archiving, "
+        "marking sold, and permanently deleting items, as well as building/editing outfits, analytics, and travel capsules."
     ),
     streamable_http_path="/",
     transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
@@ -25,17 +24,23 @@ def _err(e: Exception) -> dict:
     return {"error": str(e)}
 
 
+def _needs_confirm(confirm: bool) -> bool:
+    return vision._truthy(vision.get_settings().get("mcp_require_confirm", "false")) and not confirm
+
+
 @mcp.tool()
 def wardrobe_list_items(type: str | None = None, color: str | None = None, season: str | None = None,
                         favorite: bool | None = None, q: str | None = None, status: str | None = None,
-                        limit: int = 50) -> list[dict]:
-    """List closet items (default: active + draft; pass status='archived'|'sold'|'all' for others) as compact cards."""
-    return [catalog.card(i) for i in catalog.list_items(type, color, season, favorite, q, status, limit)]
+                        full: bool = False, limit: int = 50) -> list[dict]:
+    """List closet items (default: active + draft; pass status='archived'|'sold'|'all' for others).
+    Set `full=True` to return every item field instead of compact cards."""
+    rows = catalog.list_items(type, color, season, favorite, q, status, limit)
+    return rows if full else [catalog.card(i) for i in rows]
 
 
 @mcp.tool()
 def wardrobe_get_item(id: int) -> dict:
-    """Full metadata for one item, including image URLs, retailer details, and wear count."""
+    """Full metadata for one item, including image URLs, original/crop filenames, retailer details, and wear count."""
     try:
         return catalog.get_item(id)
     except catalog.NotFound as e:
@@ -45,7 +50,7 @@ def wardrobe_get_item(id: int) -> dict:
 @mcp.tool()
 def wardrobe_scrape_url(url: str) -> dict:
     """Pull product details (name, retailer_name/brand, price, material/fabric %, color, size_fit, description,
-    and image_urls) from a retailer listing URL. Useful to inspect a link or preview metadata."""
+    and image_urls) from a retailer listing URL."""
     try:
         return scraper.scrape_url(url)
     except Exception as e:  # noqa: BLE001
@@ -73,17 +78,13 @@ def wardrobe_add_item(
     seasons: list[str] | None = None,
     favorite: bool | None = None,
     notes: str | None = None,
-    auto_activate: bool = False,
+    auto_activate: bool = True,
 ) -> dict:
     """Register a clothing item from any combination of:
-    - an image (`photo_path` on local disk, `photo_url`, or `photo_base64` / data URI for remote HTTP MCP agents),
+    - an image (`photo_path`, `photo_url`, or `photo_base64` / data URI),
     - `size` (e.g. 'M', '32x32', 'US 10'),
-    - `retailer_url` (automatically scraped for product name, brand/retailer_name, price, fabric/material %, fit,
-      and product photo if no photo was supplied; if the site blocks bots and you already read the page, pass
-      the page details in `listing_text`).
-    Runs background-removal crop + LLM attribute extraction enriched with the listing details.
-    Returns a 'draft' item by default so the user can confirm, or set `auto_activate=True` when the user wants it
-    added straight to their active closet."""
+    - `retailer_url` (auto-scraped for title, brand, price, fabric %, fit, and product photo; pass `listing_text` if you read the page yourself).
+    Defaults `auto_activate=True` (set `auto_activate=False` if you want to stage as a 'draft' first)."""
     try:
         return catalog.add_item(
             photo_path=photo_path, photo_url=photo_url, photo_base64=photo_base64,
@@ -98,25 +99,120 @@ def wardrobe_add_item(
 
 @mcp.tool()
 def wardrobe_update_item(
-    id: int, name: str | None = None, type: str | None = None, favorite: bool | None = None,
-    status: str | None = None, size: str | None = None, size_fit: str | None = None,
-    retailer_name: str | None = None, retailer_url: str | None = None, purchased_on: str | None = None,
-    notes: str | None = None, price: float | None = None, colors: list[str] | None = None,
-    material: str | None = None, pattern: str | None = None,
-    formality: int | None = None, seasons: list[str] | None = None,
+    id: int,
+    name: str | None = None,
+    type: str | None = None,
+    favorite: bool | None = None,
+    status: str | None = None,
+    size: str | None = None,
+    size_fit: str | None = None,
+    retailer_name: str | None = None,
+    retailer_url: str | None = None,
+    purchased_on: str | None = None,
+    notes: str | None = None,
+    price: float | None = None,
+    colors: list[str] | None = None,
+    material: str | None = None,
+    pattern: str | None = None,
+    formality: int | None = None,
+    seasons: list[str] | None = None,
+    clear_fields: list[str] | None = None,
+    photo_path: str | None = None,
+    photo_url: str | None = None,
+    photo_base64: str | None = None,
+    pull_photo_from_retailer: bool = False,
+    run_crop: bool = True,
+    reanalyze: bool = False,
+    use_original_photo: bool = False,
+    scrape_retailer_url: bool = False,
+    listing_text: str | None = None,
     confirm: bool = False,
 ) -> dict:
-    """Update item fields. status: draft | active | archived | sold. Setting status to 'archived' or 'sold' REQUIRES confirm=true."""
-    if status in ("archived", "sold") and not confirm:
+    """Full item editor — modify any field, clear fields, replace the photo, fix crops, or enrich from a retailer link:
+    - Metadata: `name`, `type`, `colors`, `pattern`, `material`, `formality` (1-5), `seasons` (spring/summer/fall/winter),
+      `size`, `size_fit`, `retailer_name`, `retailer_url`, `price`, `purchased_on` (YYYY-MM-DD), `notes`, `favorite`,
+      `status` ('draft' | 'active' | 'archived' | 'sold').
+    - `clear_fields`: list of field names to wipe/reset (e.g. ['price', 'formality', 'notes', 'size_fit', 'crop_file']).
+    - Replace photo: pass `photo_path`, `photo_url`, `photo_base64`, or `pull_photo_from_retailer=True` (set `run_crop=False`
+      to skip background removal, or `reanalyze=True` to re-run vision LLM attribute extraction).
+    - `use_original_photo=True`: discard a bad background crop and display the uncropped original photo.
+    - `scrape_retailer_url=True`: scrape `retailer_url` and populate brand, price, fabric %, fit, and title."""
+    if status in ("archived", "sold") and _needs_confirm(confirm):
         return {"error": f"setting status='{status}' requires confirm=true; ask the user first"}
     try:
         return catalog.update_item(
-            id, name=name, type=type, favorite=favorite, status=status, size=size, size_fit=size_fit,
+            id, clear_fields=clear_fields,
+            photo_path=photo_path, photo_url=photo_url, photo_base64=photo_base64,
+            pull_photo_from_retailer=pull_photo_from_retailer, run_crop=run_crop,
+            reanalyze=reanalyze, use_original_photo=use_original_photo,
+            scrape_retailer_url=scrape_retailer_url, listing_text=listing_text,
+            name=name, type=type, favorite=favorite, status=status, size=size, size_fit=size_fit,
             retailer_name=retailer_name, retailer_url=retailer_url, purchased_on=purchased_on,
             notes=notes, price=price, colors=colors, material=material, pattern=pattern,
             formality=formality, seasons=seasons,
         )
+    except Exception as e:  # noqa: BLE001
+        return _err(e)
+
+
+@mcp.tool()
+def wardrobe_bulk_update_items(
+    ids: list[int],
+    type: str | None = None,
+    favorite: bool | None = None,
+    status: str | None = None,
+    size: str | None = None,
+    size_fit: str | None = None,
+    retailer_name: str | None = None,
+    colors: list[str] | None = None,
+    material: str | None = None,
+    pattern: str | None = None,
+    formality: int | None = None,
+    seasons: list[str] | None = None,
+    notes: str | None = None,
+    clear_fields: list[str] | None = None,
+    confirm: bool = False,
+) -> dict:
+    """Batch-edit multiple closet items at once (e.g. activate drafts, tag seasons, normalize brand names, or archive items)."""
+    if status in ("archived", "sold") and _needs_confirm(confirm):
+        return {"error": f"bulk setting status='{status}' requires confirm=true; ask the user first"}
+    try:
+        updated = catalog.bulk_update_items(
+            ids, clear_fields=clear_fields, type=type, favorite=favorite, status=status,
+            size=size, size_fit=size_fit, retailer_name=retailer_name, colors=colors,
+            material=material, pattern=pattern, formality=formality, seasons=seasons, notes=notes,
+        )
+        return {"updated_count": len(updated), "items": [catalog.card(i) for i in updated]}
     except (catalog.NotFound, catalog.Invalid) as e:
+        return _err(e)
+
+
+@mcp.tool()
+def wardrobe_reprocess_item(
+    id: int,
+    recrop: bool = True,
+    reanalyze: bool = True,
+    listing_text: str | None = None,
+    overwrite_fields: bool = True,
+) -> dict:
+    """Re-run background-removal cropping (`recrop=True`) and/or vision LLM attribute extraction (`reanalyze=True`)
+    on an existing item's stored original photo. Set `overwrite_fields=False` to only fill blank/missing attributes
+    without overwriting user-edited fields."""
+    try:
+        return catalog.recrop_item(id, reanalyze=reanalyze, recrop=recrop,
+                                   listing_text=listing_text, overwrite_fields=overwrite_fields)
+    except Exception as e:  # noqa: BLE001
+        return _err(e)
+
+
+@mcp.tool()
+def wardrobe_delete_item(id: int, permanent: bool = False, confirm: bool = False) -> dict:
+    """Archive an item (`permanent=False`) or permanently delete it from SQLite and remove its photo files (`permanent=True`)."""
+    if _needs_confirm(confirm):
+        return {"error": "deleting an item requires confirm=true; ask the user first"}
+    try:
+        return catalog.delete_item(id, permanent=permanent)
+    except catalog.NotFound as e:
         return _err(e)
 
 
@@ -164,6 +260,24 @@ def wardrobe_log_outfit(item_ids: list[int], worn_date: str | None = None, occas
 
 
 @mcp.tool()
+def wardrobe_update_outfit(
+    id: int,
+    name: str | None = None,
+    worn_date: str | None = None,
+    occasion: str | None = None,
+    notes: str | None = None,
+    item_ids: list[int] | None = None,
+) -> dict:
+    """Edit an existing Past Outfits entry (rename, change date/occasion/notes, or swap items)."""
+    try:
+        return picks.compact_outfit(picks.update_outfit(
+            id, name=name, worn_date=worn_date, occasion=occasion, notes=notes, item_ids=item_ids,
+        ))
+    except (catalog.NotFound, catalog.Invalid) as e:
+        return _err(e)
+
+
+@mcp.tool()
 def wardrobe_list_outfits(q: str | None = None, item_id: int | None = None, limit: int = 30) -> list[dict]:
     """List Past Outfits (worn/logged outfit history), newest first. Filter by search query `q` or `item_id`."""
     return [picks.compact_outfit(o) for o in picks.list_outfits(q=q, item_id=item_id, limit=limit)]
@@ -171,8 +285,8 @@ def wardrobe_list_outfits(q: str | None = None, item_id: int | None = None, limi
 
 @mcp.tool()
 def wardrobe_delete_outfit(id: int, confirm: bool = False) -> dict:
-    """Delete a Past Outfits history entry. REQUIRES confirm=true."""
-    if not confirm:
+    """Delete a Past Outfits history entry."""
+    if _needs_confirm(confirm):
         return {"error": "deleting a logged outfit requires confirm=true; ask the user first"}
     try:
         return picks.delete_outfit(id)
@@ -197,13 +311,7 @@ def wardrobe_create_packing_list(
     constraints: str = "",
     name: str = "",
 ) -> dict:
-    """Generate and save a weather-aware Travel Capsule Packing List for a trip.
-    - `destination`: city/location (geocoded via Open-Meteo for forecast).
-    - `start_date`: YYYY-MM-DD (defaults to today); `days`: 1-14.
-    - `occasions`: e.g. '2 work days, 1 nice dinner, 1 casual travel day'.
-    - `luggage`: 'carry-on' (tight capsule reusing shoes/layers/bottoms) or 'checked'.
-    - `constraints`: optional free text, e.g. 'no jeans'.
-    Returns capsule garments to pack, essentials checklist, and a day-by-day outfit plan."""
+    """Generate and save a weather-aware Travel Capsule Packing List for a trip."""
     try:
         return trips.compact_trip(trips.create_packing_list(
             destination=destination, start_date=start_date, days=days,
@@ -245,8 +353,8 @@ def wardrobe_update_packing_list(
 
 @mcp.tool()
 def wardrobe_delete_packing_list(id: int, confirm: bool = False) -> dict:
-    """Delete a saved packing list. REQUIRES confirm=true."""
-    if not confirm:
+    """Delete a saved packing list."""
+    if _needs_confirm(confirm):
         return {"error": "deleting a packing list requires confirm=true; ask the user first"}
     try:
         return trips.delete_packing_list(id)
@@ -256,9 +364,16 @@ def wardrobe_delete_packing_list(id: int, confirm: bool = False) -> dict:
 
 @mcp.resource("wardrobe://item/{id}/crop", mime_type="image/jpeg")
 def item_crop(id: int) -> bytes:
-    """Cropped product-style image of an item."""
+    """Cropped product-style image of an item (falls back to original if uncropped)."""
     item = catalog.get_item(id)
     return (config.photos_dir() / (item["crop_file"] or item["original_file"])).read_bytes()
+
+
+@mcp.resource("wardrobe://item/{id}/original", mime_type="image/jpeg")
+def item_original(id: int) -> bytes:
+    """Uncropped raw original photo of an item."""
+    item = catalog.get_item(id)
+    return (config.photos_dir() / item["original_file"]).read_bytes()
 
 
 def serve_stdio():

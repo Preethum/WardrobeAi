@@ -46,5 +46,6 @@ DEFAULT_SETTINGS = {
     "temp_mild_max_c": "24",     # <= this -> spring/fall/summer; above -> summer
     "learn_from_feedback": "true",
     "mcp_token": "",             # optional UI-managed MCP bearer token when MCP_TOKEN env var is unset
+    "mcp_require_confirm": "false",  # false = MCP has full unrestricted edit/archive/delete control
 }
 SECRET_KEYS = ("llm_api_key", "stylist_api_key", "mcp_token")

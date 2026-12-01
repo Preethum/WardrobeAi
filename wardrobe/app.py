@@ -108,13 +108,27 @@ def create_app() -> FastAPI:
     def patch_item(item_id: int, body: dict = Body(...)):
         return catalog.update_item(item_id, **body)
 
+    @app.post("/api/items/bulk")
+    def bulk_items(body: dict = Body(...)):
+        ids = body.pop("ids", None) or []
+        return catalog.bulk_update_items(ids, **body)
+
+    @app.post("/api/items/{item_id}/photo")
+    def replace_item_photo(
+        item_id: int,
+        photo: UploadFile = File(...),
+        run_crop: bool = Form(True),
+        reanalyze: bool = Form(False),
+    ):
+        return catalog.update_item(item_id, photo=photo.file.read(), run_crop=run_crop, reanalyze=reanalyze)
+
     @app.delete("/api/items/{item_id}")
-    def delete_item(item_id: int):
-        return catalog.delete_item(item_id)
+    def delete_item(item_id: int, permanent: bool = False):
+        return catalog.delete_item(item_id, permanent=permanent)
 
     @app.post("/api/items/{item_id}/recrop")
-    def recrop(item_id: int, reanalyze: bool = True):
-        return catalog.recrop_item(item_id, reanalyze)
+    def recrop(item_id: int, reanalyze: bool = True, recrop: bool = True, overwrite_fields: bool = True):
+        return catalog.recrop_item(item_id, reanalyze=reanalyze, recrop=recrop, overwrite_fields=overwrite_fields)
 
     @app.get("/api/summary")
     def summary():
