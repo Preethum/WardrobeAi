@@ -1,60 +1,135 @@
-# Wardrobe (M1 – M4)
+<div align="center">
 
-Self-hosted, local-first personal closet platform:
-1. **Closet ingestion** — photograph clothing → local `rembg` background-removed product crop → local/hosted vision LLM extracts structured attributes → review & catalog.
-2. **Outfit picks, Builder & Travel Capsules** — Open-Meteo daily forecast + configurable temperature-to-season rules + occasion formality pre-filter → LLM stylist assembly + deterministic validator + rules fallback + 👍/👎 feedback learning, plus a visual **Outfit Builder**, **Past Outfits** log, and a **Travel Packing List / Capsule Generator** with destination weather and interactive checkoffs.
-3. **Closet Insights** — tracks closet value, average item price, seasonal & formality balance, brand/category/color breakdowns, top investments, favorites, and wardrobe coverage gaps.
-4. **Dual fronts, one service layer** — phone-first installable PWA + REST API and an MCP server (`stdio` + streamable HTTP) over a single SQLite (WAL) database and photo directory.
+<img src="wardrobe/static/icon.svg" alt="WardrobeAi Logo" width="84" height="84" />
 
-## Run on Windows (dev / local)
-```powershell
-python -m venv .venv
-.\.venv\Scripts\pip install -r requirements.txt
-$env:MCP_TOKEN="change-me-to-a-long-random-string"
-.\.venv\Scripts\python -m uvicorn wardrobe.app:app --host 0.0.0.0 --port 8000
+# WardrobeAi
+
+**Self-hosted, local-first AI personal closet, outfit stylist, capsule travel planner, and MCP server.**
+
+[![CI](https://github.com/Preethum/WardrobeAi/actions/workflows/ci.yml/badge.svg)](https://github.com/Preethum/WardrobeAi/actions/workflows/ci.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](wardrobe/app.py)
+[![Docker Ready](https://img.shields.io/badge/docker-single--container-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
+[![MCP Server](https://img.shields.io/badge/MCP-stdio%20%2B%20HTTP-2f5d50)](docs/MCP.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
+[Features](#-key-features) •
+[Screenshots](#-screenshots) •
+[Architecture](#-architecture) •
+[Quick Start](#-quick-start) •
+[Hermes & MCP](#-ai-agent-integration-mcp) •
+[Documentation](#-documentation)
+
+</div>
+
+---
+
+**WardrobeAi** turns clothing photos and retailer links into a structured, private digital closet that lives entirely on your own hardware. Snap a garment on your phone (or send a photo + link to your AI agent), and WardrobeAi removes the background locally with `rembg`, extracts rich garment attributes via any OpenAI-compatible Vision LLM (**LM Studio**, **Ollama**, **vLLM**, or hosted APIs), and builds weather-aware outfits and carry-on travel capsules.
+
+No cloud accounts, no item limits, no subscriptions — one `docker compose up -d` deploys the Web PWA, REST API, background vision pipeline, and Model Context Protocol (MCP) server over a single bind-mounted `./data` folder.
+
+---
+
+## ✨ Key Features
+
+- **📸 Automated Garment Cutouts & Vision Tagging** — Local U²-Net (`rembg`) strips messy backgrounds into studio-clean product cards while your Vision LLM extracts category, colors, pattern, fabric, formality (`1–5`), fit notes, and seasonal suitability. Includes `/no_think` fast mode (~5s/item on Qwen3-VL) and one-click uncropped fallback.
+- **🔗 Retailer Listing Scraper** — Paste any product URL (or send it to your MCP agent) to automatically pull Schema.org JSON-LD & OpenGraph title, brand/store, price, multi-word fabric composition (`98% organic cotton, 2% elastane`), fit notes, and product imagery.
+- **🌦️ Weather-Aware AI Stylist + Deterministic Validator** — Fetches keyless daily forecasts via **Open-Meteo**, pre-filters your closet by configurable °C season cutoffs, occasion formality, and negative constraints (`"no jeans"`), assembles outfits with an LLM (or optional separate fast text model), validates every slot deterministically, and learns from your 👍 / 👎 ratings.
+- **🧩 Visual Outfit Builder & Saved Lookbook** — Mix and match pieces interactively across slots (`Tops`, `Layers`, `Bottoms`, `One-piece`, `Shoes`, `Accessories`) with live completeness checks, save favorite combinations, and remix past looks in one tap.
+- **🧳 Travel Capsule & Packing List Generator** — Enter a destination, dates, luggage style (`Carry-on` max-reuse vs `Checked`), and trip activities to generate a weather-informed capsule checklist (reusing versatile shoes, layers, and bottoms across days) plus a day-by-day outfit plan with persistent packing checkboxes.
+- **📊 Closet Insights** — Track active inventory, total closet value, average item price, seasonal & formality balance, brand/category/palette breakdowns, and missing foundation alerts (*"no winter outerwear"*, *"0 formal shoes"*).
+- **🤖 First-Class MCP Server (`stdio` + Streamable HTTP)** — Exposes **21 tools** and **2 garment image resources** (`wardrobe://item/{id}/crop` & `original`) so agents like **Hermes** and **Claude Desktop** have full control to ingest items, edit/bulk-update metadata, replace photos, plan trips, and style outfits in chat.
+- **💾 Portable Live Backups & Safe Upgrades** — Online SQLite `.backup()` exports your database, original + cropped photos, and `items.json` into a single `.zip` (stripping secret keys), alongside automatic 7-day rolling backups in `data/backups/`.
+
+---
+
+## 🖼️ Screenshots
+
+| Closet Catalog & Search | Interactive Outfit Builder |
+| :---: | :---: |
+| ![Closet Overview](docs/assets/closet.png) | ![Outfit Builder](docs/assets/outfit-builder.png) |
+| **Travel Capsule & Packing Checklist** | **Closet Insights & Coverage** |
+| ![Travel Capsule Packing](docs/assets/travel-packing.png) | ![Closet Insights](docs/assets/insights.png) |
+
+---
+
+## 🏗️ Architecture
+
+REST (human PWA) and MCP (AI agents) are two thin fronts over the **exact same Python service layer and SQLite WAL database** — zero duplicated business logic, one writer.
+
+```mermaid
+flowchart TD
+    Phone["📱 Phone / Desktop PWA"] -->|HTTP + JSON / Multipart| REST["FastAPI REST + Static PWA"]
+    Agent["🤖 AI Agent (Hermes, Claude, Cursor)"] -->|Streamable HTTP /mcp/ or stdio| MCP["FastMCP Server (21 Tools + Image Resources)"]
+
+    REST --> SVC["Unified Service Layer\ncatalog · vision · scraper · picks · trips · analytics · backup"]
+    MCP --> SVC
+
+    SVC -->|Local ONNX| REMBG["rembg (U²-Net Cutout)"]
+    SVC -->|OpenAI-Compatible /v1| LLM["Vision & Stylist LLMs\n(LM Studio / Ollama / Hosted)"]
+    SVC -->|Keyless Forecast & Geocoding| WX["Open-Meteo API"]
+    SVC --> DATA[("Bind-Mounted ./data\nwardrobe.db (SQLite WAL)\nphotos/ · backups/")]
 ```
-Open `http://localhost:8000` → **Settings**:
-- **Vision & Cropping**: set Base URL (e.g. `http://<lmstudio-host>:1234/v1`), fetch and pick a vision model, adjust image max resolution (512–1536px) or enable `/no_think` fast mode for Qwen3 reasoning models.
-- **Stylist model (Outfit Picks)**: keep "Same as Vision" or point outfit picks at a fast text-only local model for sub-second picks.
-- **Weather, Seasons & Style**: set your city/ZIP, °C/°F units, customize daily average °C season cutoffs (Winter / Cool / Mild / Summer), add style notes, and toggle feedback learning.
-- **Backup & Restore**: download a portable `.zip` (`wardrobe.db` snapshot + all photos + `items.json`, without API keys) or restore from one. Automatic daily safety backups are kept in `data/backups/`.
 
-Run tests:
-```powershell
-.\.venv\Scripts\python -m pytest -q
-```
+---
 
-## Run on Linux (Docker)
+## 🚀 Quick Start
+
+### Option 1: Docker Compose (Recommended — Linux / Home Server)
+
 ```bash
-cp .env.example .env   # set MCP_TOKEN, PUBLIC_URL (e.g. http://wardrobe.tailnet.ts.net:8000)
+git clone https://github.com/Preethum/WardrobeAi.git
+cd WardrobeAi
+
+cat > .env <<EOF
+MCP_TOKEN=$(openssl rand -hex 24)
+LLM_BASE_URL=http://host.docker.internal:1234/v1
+LLM_MODEL=qwen/qwen2.5-vl-7b
+EOF
+
 docker compose up -d --build
 ```
-All state lives in `./data` (`wardrobe.db`, `photos/`, `backups/`).
-For LM Studio on another machine on your LAN/Tailscale, enable **"Serve on Local Network"** in LM Studio and set Base URL to `http://<ip>:1234/v1` in Settings.
 
-## Phone (PWA)
-Open the server URL on iOS Safari or Android Chrome → **Add to Home Screen**. Includes standalone manifest, maskable + Apple touch icons, shortcuts (`Outfits`, `Add item`), and a service worker that caches the app shell and browsed item photos.
+1. Open `http://<server-ip>:8000` on your desktop or phone (**Share → Add to Home Screen** to install as a standalone PWA).
+2. Go to **Settings** (`#settings`):
+   - Point **Base URL** at your **LM Studio** (`http://<ip>:1234/v1`, with *"Serve on Local Network"* enabled) or **Ollama** (`http://<ip>:11434/v1`) server, click **Fetch**, choose a vision-capable model, and click **Save & test connection**.
+   - Enter your city or ZIP code under **Weather, Seasons & Style** and save.
 
-## MCP Integration (Agent Access)
-- **stdio** (local agent): `wardrobe-mcp serve` (set `WARDROBE_DATA` to the data dir; in Docker: `docker exec -i wardrobe wardrobe-mcp serve`)
-- **Streamable HTTP**: `http://<host>:8000/mcp/` with `Authorization: Bearer $MCP_TOKEN`
-- **Tools**:
-  - `wardrobe_list_items` (`full=True` for complete fields), `wardrobe_get_item`, `wardrobe_scrape_url`
-  - `wardrobe_add_item` — accepts `photo_path`, `photo_url`, `photo_base64` (data URI), and/or `retailer_url` (auto-scrapes brand, title, price, exact fabric %, fit notes, and product photos; supports `listing_text` fallback and defaults `auto_activate=True`)
-  - `wardrobe_update_item` — full unrestricted item editor: modify any metadata field, `clear_fields`, replace photos (`photo_base64` / `photo_url` / `photo_path` / `pull_photo_from_retailer`), toggle `use_original_photo`, or `scrape_retailer_url`
-  - `wardrobe_bulk_update_items` (batch-edit multiple items), `wardrobe_reprocess_item` (re-crop / re-analyze), `wardrobe_delete_item` (archive or `permanent=True` hard delete), `wardrobe_closet_summary`
-  - `wardrobe_get_picks`, `wardrobe_pick_feedback` (`accepted: true` auto-logs to Past Outfits)
-  - `wardrobe_log_outfit`, `wardrobe_update_outfit`, `wardrobe_list_outfits`, `wardrobe_delete_outfit`
-  - `wardrobe_analytics` (closet value, average price, seasonal & formality balance, brand/category/color breakdowns & coverage gaps)
-  - `wardrobe_create_packing_list`, `wardrobe_list_packing_lists`, `wardrobe_get_packing_list`, `wardrobe_update_packing_list`, `wardrobe_delete_packing_list`
-- **Resources**: `wardrobe://item/{id}/crop` and `wardrobe://item/{id}/original` (garment JPEGs for vision-capable agents)
+### Option 2: Local Python (Windows / macOS / Linux Dev)
 
-## Connecting to Hermes Agent
+```bash
+git clone https://github.com/Preethum/WardrobeAi.git
+cd WardrobeAi
+python -m venv .venv
+source .venv/bin/activate          # Windows PowerShell: .\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 
-You can also generate a token and copy a pre-filled Hermes prompt directly inside the Web UI under **Settings → 🤖 Connect Hermes / MCP Agent**.
+export MCP_TOKEN="change-me-to-a-long-random-string"
+uvicorn wardrobe.app:app --host 0.0.0.0 --port 8000
+```
 
-### A. Prompt for Hermes When WardrobeAi Is *Already Running*
-Paste this directly to Hermes (replace `<wardrobe-ip-or-tailscale-host>` and `<your-mcp-token>`):
+> **Note**: In local Python mode, the first garment upload downloads the `u2net` background-removal model (~170 MB) to `~/.u2net`. In Docker, `u2net` is pre-baked into the image during build.
+
+---
+
+## 🔄 Updating Without Losing Data
+
+All persistent state (`wardrobe.db`, `photos/`, `backups/`) lives in `./data` on your host disk and is ignored by Git. Upgrading takes two commands and preserves all data:
+
+```bash
+cd WardrobeAi
+git pull
+docker compose up -d --build
+```
+
+---
+
+## 🤖 AI Agent Integration (MCP)
+
+WardrobeAi exposes both **Streamable HTTP** (`http://<host>:8000/mcp/` with `Authorization: Bearer <MCP_TOKEN>`) and **local `stdio`** (`wardrobe-mcp serve`).
+
+### Quick Connect for Hermes Agent
+Open **Settings → 🤖 Connect Hermes / MCP Agent** in the Web UI and click **📋 Copy Prompt for Hermes**, or paste this directly into Hermes:
 
 ```text
 Connect to my already-running WardrobeAi MCP server by adding this entry under `mcp_servers` in `~/.hermes/config.yaml`:
@@ -69,25 +144,38 @@ mcp_servers:
 
 After updating `~/.hermes/config.yaml`, reload your MCP servers, verify all `wardrobe_*` tools are available, and run `wardrobe_closet_summary` and `wardrobe_analytics` to confirm the connection works.
 ```
-*(If Hermes and WardrobeAi run on the exact same machine, use `http://127.0.0.1:8000/mcp/`. You can also use local `stdio` via `command: "docker"` and `args: ["exec", "-i", "wardrobe", "wardrobe-mcp", "serve"]`.)*
 
-### B. Prompt for Hermes to Deploy From Scratch *and* Connect
-If WardrobeAi isn't deployed on your Linux box yet, send this to Hermes:
+Once connected, you can talk to your closet naturally through your agent:
+- *"Add this shirt to my closet: size `M`, link `https://...` [attach photo]."*
+- *"Update all my linen shirts to include `spring` and `summer` seasons."*
+- *"What should I wear today for smart-casual office work — no jeans?"*
+- *"Build a 4-day carry-on packing list for Chicago starting Friday: 2 work days, 1 nice dinner, 1 travel day."*
 
-```text
-Clone https://github.com/Preethum/WardrobeAi.git into ~/WardrobeAi on this server and bring it up with Docker Compose:
-1. Copy .env.example to .env, generate a strong random MCP_TOKEN, and set PUBLIC_URL to http://<this-server-tailscale-or-lan-ip>:8000.
-2. Run `docker compose up -d --build` and verify `curl http://127.0.0.1:8000/healthz` returns `{"ok":true}`.
-3. Register WardrobeAi in `~/.hermes/config.yaml` under `mcp_servers.wardrobe` pointing to `http://127.0.0.1:8000/mcp/` with `Authorization: "Bearer <MCP_TOKEN>"` and `timeout: 300`.
-4. Reload MCP servers, call `wardrobe_closet_summary`, and share the Web UI URL with me.
+See **[docs/MCP.md](docs/MCP.md)** for all 21 MCP tools, Claude Desktop `stdio` config, permissions modes, and image resource URIs.
+
+---
+
+## 📚 Documentation
+
+| Document | Contents |
+| :--- | :--- |
+| **[Feature Guide (`docs/FEATURES.md`)](docs/FEATURES.md)** | Deep dive into the `rembg` + Vision LLM pipeline, `/no_think` tuning, retailer scraper, outfit validator, taste learning, travel capsules, and backups |
+| **[MCP & Agent Guide (`docs/MCP.md`)](docs/MCP.md)** | Hermes & Claude Desktop setup, Streamable HTTP vs `stdio`, full 21-tool reference table, edit permission modes, and `wardrobe://` image resources |
+| **[REST API & Config (`docs/API.md`)](docs/API.md)** | Environment variables, live SQLite runtime settings table, and complete REST endpoint reference |
+| **[Contributing (`CONTRIBUTING.md`)](CONTRIBUTING.md)** | Architecture conventions, local dev workflow, and running the automated test suite |
+
+---
+
+## 🧪 Testing
+
+```bash
+pytest -q
 ```
 
-### C. Everyday Prompts for Hermes
-- **Add an item with photo + size + retailer link**:
-  > *"Add this item to my active closet (`auto_activate=true`): size `M`, link `https://...` [attach photo]. Pull brand, price, and fabric % from the listing (or pass page details in `listing_text` if scraping is blocked)."*
-- **Daily outfit picks**:
-  > *"What should I wear today for smart-casual office work (no jeans)? Log whichever outfit I choose."*
-- **Cost-Per-Wear & neglected items**:
-  > *"Check `wardrobe_analytics`: show my best cost-per-wear items and build an outfit using a neglected piece I haven't worn in 60+ days."*
-- **Travel capsule packing list**:
-  > *"Build a 4-day carry-on packing list (`wardrobe_create_packing_list`) for Chicago starting Friday: 2 work days, 1 nice dinner, 1 casual travel day."*
+Runs 29 unit and end-to-end integration tests covering `rembg` garment cutouts, JSON-schema vision extraction, retailer HTML/JSON-LD scraping, weather-aware outfit assembly & slot validation, feedback learning, travel capsule generation, closet insights, live `.zip` backup/restore, and MCP `stdio` + HTTP auth/tools.
+
+---
+
+## 📄 License
+
+Released under the [MIT License](LICENSE).
